@@ -1,0 +1,46 @@
+# Unity-generated data
+/[Ll]ibrary/
+/[Tt]emp/
+/[Oo]bj/
+/[Bb]uild/
+/[Bb]uilds/
+/[Ll]ogs/
+/[Uu]ser[Ss]ettings/
+/[Mm]emoryCaptures/
+/[Rr]ecordings/
+
+# Unity and IDE-generated project files
+*.csproj
+*.sln
+*.slnx
+*.suo
+*.user
+*.userprefs
+*.pidb
+*.booproj
+*.svd
+*.pdb
+*.mdb
+*.opendb
+*.VC.db
+*.csproj.meta
+*.sln.meta
+*.slnx.meta
+*.pidb.meta
+*.pdb.meta
+*.mdb.meta
+
+# Editor and local tooling state
+/.vs/
+/.vscode/
+/.idea/
+/.utmp/
+/graphify-out/
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Crash and diagnostic files
+sysinfo.txt
+*.stackdump

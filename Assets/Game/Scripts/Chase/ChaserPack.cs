@@ -1,0 +1,236 @@
+using System;
+using UnityEngine;
+
+namespace EndlessCrowd
+{
+    /// <summary>
+    /// The pack of chasers. Every chaser is a scene instance reused across runs: the pack never goes away,
+    /// chasers that fall far behind come back from just off-screen, one extra chaser joins every 100 m,
+    /// and every catch is a visible dive that touched the coin.
+    /// </summary>
+    [DefaultExecutionOrder(100)] // LateUpdate after RunController (50), so respawns are separated in the same frame
+    public sealed class ChaserPack : MonoBehaviour
+    {
+        [SerializeField] ChaseTuning tuning;
+        [SerializeField] RollingCoin coin;
+        [SerializeField] ColliderLookup lookup;
+        [Tooltip("Scene chasers, inactive until needed. Index i of each array is the same chaser.")]
+        [SerializeField] Runner[] runners = new Runner[0];
+        [SerializeField] RivalBrain[] brains = new RivalBrain[0];
+        [SerializeField] RunnerAppearance[] appearances = new RunnerAppearance[0];
+
+        bool[] diveOpen;
+        System.Random random;
+        int spawned;
+
+        /// <summary>A chaser fell over (prop, pile-up or ground after a dive).</summary>
+        public event Action<Runner> ChaserTumbled;
+        /// <summary>A dive missed: the player's skill moment.</summary>
+        public event Action Dodged;
+
+        /// <summary>Chasers in play this run (the first ActiveCount entries).</summary>
+        public int ActiveCount { get; private set; }
+        public Runner this[int index] => runners[index];
+        public float Distance { get; private set; }
+        public bool DivesAllowed { get; private set; }
+        /// <summary>
+        /// True while the coin is speed-boosting: no dives, no respawns, no reinforcements, so the pack falls behind.
+        /// When it ends, stragglers respawn just off-screen and the chase resumes.
+        /// </summary>
+        public bool Suspended { get; private set; }
+        public Runner Catcher { get; private set; }
+
+        void Awake()
+        {
+            diveOpen = new bool[runners.Length];
+            for (int i = 0; i < runners.Length; i++)
+            {
+                lookup.Register(runners[i]);
+                runners[i].Tumbled += OnRunnerTumbled;
+                brains[i].Dived += OnDived;
+            }
+        }
+
+        void OnDestroy()
+        {
+            for (int i = 0; i < runners.Length; i++)
+            {
+                if (runners[i]) runners[i].Tumbled -= OnRunnerTumbled;
+                if (brains[i]) brains[i].Dived -= OnDived;
+            }
+        }
+
+        /// <summary>Returns every chaser to the pool and lines up the opening pack behind the coin.</summary>
+        public void ResetRun(int seed)
+        {
+            for (int i = 0; i < ActiveCount; i++) runners[i].Despawn();
+            Array.Clear(diveOpen, 0, diveOpen.Length);
+            random = new System.Random(seed);
+            ActiveCount = spawned = 0;
+            Distance = 0f;
+            DivesAllowed = false;
+            Suspended = false;
+            Catcher = null;
+
+            var at = coin.transform.position;
+            int count = Mathf.Min(tuning.ChasersAt(0f), runners.Length);
+            for (int i = 0; i < count; i++)
+            {
+                float row = count == 1 ? 0.5f : i / (float)(count - 1);
+                float x = Mathf.Lerp(-tuning.FanOutWidth, tuning.FanOutWidth, row) + RandomRange(-0.25f, 0.25f);
+                float z = at.z - ChaseTuning.Sample(tuning.StartBehind, (float)random.NextDouble());
+                SpawnAt(new Vector3(x, 0f, z), startRunning: false, speed: 0f);
+            }
+        }
+
+        /// <summary>
+        /// Advances the pack for one frame of a run: start, respawns, reinforcements and dive catches.
+        /// Returns true when a dive touched the coin (see <see cref="Catcher"/>).
+        /// </summary>
+        public bool Tick(Vector3 coinPosition, float distance, float activeTime)
+        {
+            Distance = distance;
+            DivesAllowed = !Suspended && activeTime >= tuning.NoDiveSeconds;
+
+            // The opening pack waits a moment before it starts running.
+            if (activeTime >= tuning.StartWait)
+                for (int i = 0; i < ActiveCount; i++)
+                    if (runners[i].State == RunnerState.Stopped) runners[i].StartRunning(0f);
+
+            bool caught = false;
+            for (int i = 0; i < ActiveCount; i++)
+            {
+                var runner = runners[i];
+                if (Suspended) { /* boosting: let them fall behind */ }
+                else if (runner.State == RunnerState.Running && coinPosition.z - runner.transform.position.z > tuning.RespawnGap)
+                    Respawn(i, coinPosition);
+                else if (runner.State == RunnerState.Tumbling && !runner.IsDiving
+                         && coinPosition.z - runner.Body.Pelvis.position.z > tuning.RespawnGap)
+                    Respawn(i, coinPosition);
+
+                if (!diveOpen[i]) continue;
+                if (runner.IsDiving && runner.DiveAge <= tuning.DiveCatchWindow)
+                {
+                    if (!caught && coin.HeightAboveGround < tuning.SafeAirHeight
+                        && runner.Body.TouchesAny(coinPosition, RollingCoin.Radius))
+                    {
+                        caught = true;
+                        Catcher = runner;
+                    }
+                }
+                else
+                {
+                    diveOpen[i] = false;
+                    Dodged?.Invoke();
+                }
+            }
+
+            if (!Suspended && ActiveCount < Mathf.Min(tuning.ChasersAt(distance), runners.Length))
+            {
+                float z = coinPosition.z - ChaseTuning.Sample(tuning.RespawnBehind, (float)random.NextDouble());
+                SpawnAt(new Vector3(RandomLaneNear(coinPosition.x), 0f, z), startRunning: true,
+                    speed: Mathf.Max(0f, coin.CurrentForwardSpeed));
+            }
+            return caught;
+        }
+
+        public void SetSuspended(bool suspended) => Suspended = suspended;
+
+        // Every frame, in every state (also the catch slow-motion and the result screen), after the runners moved.
+        void LateUpdate() => KeepBodiesApart();
+
+        /// <summary>
+        /// Chasers are solid to each other: any two standing or running bodies closer than two body radii are
+        /// pushed apart (a runner directly behind another gets held back, one alongside gets shoved sideways).
+        /// </summary>
+        void KeepBodiesApart()
+        {
+            float minimum = tuning.ChaserBodyRadius * 2f;
+            float minimumSquared = minimum * minimum;
+            for (int pass = 0; pass < 3; pass++)
+            {
+                for (int i = 0; i < ActiveCount; i++)
+                {
+                    var a = runners[i];
+                    if (a.State == RunnerState.Tumbling) continue;
+                    for (int j = i + 1; j < ActiveCount; j++)
+                    {
+                        var b = runners[j];
+                        if (b.State == RunnerState.Tumbling) continue;
+                        Vector3 delta = b.transform.position - a.transform.position;
+                        delta.y = 0f;
+                        float squared = delta.sqrMagnitude;
+                        if (squared >= minimumSquared) continue;
+                        float gap = Mathf.Sqrt(squared);
+                        Vector3 direction = gap > 1e-3f ? delta / gap : new Vector3(i < j ? 1f : -1f, 0f, 0f);
+                        Vector3 push = direction * ((minimum - gap) * 0.5f);
+                        a.Nudge(-push);
+                        b.Nudge(push);
+                    }
+                }
+            }
+        }
+
+        /// <summary>The catch freezes the chase: no more dives.</summary>
+        public void OnCatch() => DivesAllowed = false;
+
+        /// <summary>Everyone but the catcher stops where they are for the result screen.</summary>
+        public void StopAllButCatcher()
+        {
+            for (int i = 0; i < ActiveCount; i++)
+                if (runners[i] != Catcher) runners[i].Stop();
+        }
+
+        /// <summary>Sideways push that keeps close runners from stacking on one line.</summary>
+        internal float Separation(Runner runner)
+        {
+            float push = 0f;
+            var pos = runner.transform.position;
+            for (int i = 0; i < ActiveCount; i++)
+            {
+                Runner other = runners[i];
+                if (other == runner || other.State != RunnerState.Running) continue;
+                Vector3 delta = pos - other.transform.position;
+                if (Mathf.Abs(delta.z) >= 1.25f || Mathf.Abs(delta.x) >= 0.75f) continue;
+                float side = Mathf.Abs(delta.x) > 0.04f ? Mathf.Sign(delta.x)
+                    : runner.GetInstanceID() < other.GetInstanceID() ? -1f : 1f;
+                push += side * (1f - Mathf.Abs(delta.x) / 0.75f) * (1f - Mathf.Abs(delta.z) / 1.25f);
+            }
+            return Mathf.Clamp(push, -1f, 1f) * 0.32f;
+        }
+
+        void SpawnAt(Vector3 position, bool startRunning, float speed)
+        {
+            int i = ActiveCount++;
+            spawned++;
+            runners[i].Spawn(position);
+            var appearance = appearances[i];
+            appearance.Apply(spawned, random.Next(appearance.HairColorCount), random.Next(appearance.StyleCount));
+            brains[i].Configure((RivalType)(spawned % 3), random);
+            diveOpen[i] = false;
+            if (startRunning) runners[i].StartRunning(speed);
+        }
+
+        /// <summary>A chaser left more than RespawnGap behind comes back 22-26 m behind the coin, at the coin's speed.</summary>
+        void Respawn(int i, Vector3 coinPosition)
+        {
+            float z = coinPosition.z - ChaseTuning.Sample(tuning.RespawnBehind, (float)random.NextDouble());
+            runners[i].ResetTo(new Vector3(RandomLaneNear(coinPosition.x), 0f, z), Mathf.Max(0f, coin.CurrentForwardSpeed));
+            brains[i].OnRespawn();
+            diveOpen[i] = false;
+        }
+
+        float RandomLaneNear(float x) => Mathf.Clamp(x + RandomRange(-tuning.FanOutWidth, tuning.FanOutWidth),
+            -Track.RunnerHalfWidth, Track.RunnerHalfWidth);
+
+        float RandomRange(float a, float b) => Mathf.Lerp(a, b, (float)random.NextDouble());
+
+        void OnDived(RivalBrain brain)
+        {
+            for (int i = 0; i < ActiveCount; i++)
+                if (brains[i] == brain) diveOpen[i] = true;
+        }
+
+        void OnRunnerTumbled(Runner runner) => ChaserTumbled?.Invoke(runner);
+    }
+}

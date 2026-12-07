@@ -1,0 +1,154 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5acd7fcea5e84f9c88a096792b29e290, type: 3}
+  m_Name: ChaseTuning
+  m_EditorClassIdentifier: Assembly-CSharp::EndlessCrowd.ChaseTuning
+  GameSpeed: 1.5
+  CoinTopSpeed: 9.48
+  CoinBoostSpeed: 9.9
+  CoinBrakeSpeed: 7
+  CoinForwardAccel: 6.5
+  CoinLateralSpeed: 5.133333
+  CoinLateralAccel: 22
+  WeaveSpeedLoss: 0.33
+  ImpactRestitution: 0.28
+  GlancingKeep: 0.8
+  BushDrag: 6
+  SafeAirHeight: 0.8
+  ChaserCapBase: 10.4
+  ChaserCapPerMeter: 0.001
+  ChaserMarginBase: 1.3
+  ChaserMarginPerMeter: 0.0005
+  ChaserAccel: 7
+  ChaserLateralSpeed: 3.2
+  ChaserLateralAccel: 15
+  ChaserBushSpeed: 0.55
+  ChaserBushDrag: 18
+  ChaserBodyRadius: 0.31
+  CatchUpGap: 10
+  CatchUpBoost: 3
+  RespawnGap: 30
+  RespawnBehind: {x: 22, y: 26}
+  AheadWalkBack: 1.5
+  FanOutWidth: 3
+  FunnelGap: 2
+  Skill: {x: 0.3, y: 0.9}
+  ObstacleLookAhead: 6
+  TripGroundTime: {x: 1, y: 2}
+  GetUpSeconds: 0.6
+  StartChasers: 6
+  MetersPerExtraChaser: 100
+  MaxChasers: 12
+  StartBehind: {x: 3, y: 4}
+  StartWait: 1
+  NoDiveSeconds: 3
+  DiveRangeBehind: 3
+  DiveRangeSide: 2.2
+  DiveWindup: 0.2
+  DiveLead: 0.42
+  DiveLateralPrediction: 0.7
+  DiveCatchWindow: 0.77
+  DiveGroundTime: {x: 1, y: 2.6}
+  DiveCooldown: 0.8
+  CatchSlowMotion: 0.25
+  CatchSlowSeconds: 2.2
+  FirstObstacle: 25
+  OpeningClearLaneUntil: 70
+  StripLength: 4
+  ObstacleChanceStart: 0.6
+  ObstacleChanceFullAt: 200
+  SecondChanceFullAt: 600
+  DensityScale: 0.68
+  TypeWeights: {x: 30, y: 25, z: 25, w: 20}
+  MinFreeLane: 2
+  UseSetPieces: 1
+  RandomStretch:
+    serializedVersion: 2
+    m_Curve:
+    - serializedVersion: 3
+      time: 0
+      value: 70
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0
+      outWeight: 0
+    - serializedVersion: 3
+      time: 800
+      value: 45
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0
+      outWeight: 0
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4
+  BreatherLength:
+    serializedVersion: 2
+    m_Curve:
+    - serializedVersion: 3
+      time: 0
+      value: 60
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0
+      outWeight: 0
+    - serializedVersion: 3
+      time: 800
+      value: 38
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0
+      outWeight: 0
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4
+  BreatherDensity: 0.15
+  CoinsStartAt: 25
+  CoinLineGap: {x: 38, y: 75}
+  CoinsPerLine: {x: 5, y: 9}
+  PowerupClearance: 14
+  CoinSpacing: 1.8
+  CoinHover: 0.75
+  PickupRadius: 0.95
+  FirstPowerupAt: 150
+  PowerupGapEarly: {x: 300, y: 360}
+  PowerupGapLate: {x: 420, y: 520}
+  PowerupGapRampTo: 1500
+  SpeedBoostShare: 0.4
+  RepeatKindChance: 0.2
+  BoostDistance: {x: 70, y: 90}
+  BoostSpeedMultiplier: 1.75
+  BoostSmashesProps: 1
+  MagnetDistance: 60
+  MagnetRadius: 6.5
+  PowerupHitStop: 0.14
+  PowerupHitStopScale: 0.12
+  MilestoneEvery: 200
+  DayNightCycle: 1
+  PressureGaps: {x: 13, y: 6, z: 2.2}
+  DangerGlow: 1
+  DangerGlowStrength: 0.6
+  EscapeDangerGap: 7.5
+  CloseCallGap: 3
+  EscapeConfirmSeconds: 0.6
+  EscapeCooldown: 4
+  ShowBestMarker: 1
+  ShowDebug: 0
+  ShowHistory: 1

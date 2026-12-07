@@ -1,0 +1,1 @@
+Endless Idea is an Android game concept where you steer a floating gold coin through an endless meadow. Lure pursuing runners into logs and rocks, watch them tumble, and see how far you can get before they catch you.

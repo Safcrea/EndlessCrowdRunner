@@ -104,9 +104,6 @@ namespace EndlessCrowd
                 if (Suspended) { /* boosting: let them fall behind */ }
                 else if (runner.State == RunnerState.Running && coinPosition.z - runner.transform.position.z > tuning.RespawnGap)
                     Respawn(i, coinPosition);
-                else if (runner.State == RunnerState.Tumbling && !runner.IsDiving
-                         && coinPosition.z - runner.Body.Pelvis.position.z > tuning.RespawnGap)
-                    Respawn(i, coinPosition);
 
                 if (!diveOpen[i]) continue;
                 if (runner.IsDiving && runner.DiveAge <= tuning.DiveCatchWindow)

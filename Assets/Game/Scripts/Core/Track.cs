@@ -5,6 +5,11 @@ namespace EndlessCrowd
     {
         /// <summary>Length of one streamed chunk and of one Blender terrain tile (m).</summary>
         public const float ChunkLength = 40f;
+
+        public const float CanyonStart = 400f;
+        public const float CanyonFull = CanyonStart + ChunkLength;
+        public const float OrchardStart = 760f;
+        public const float OrchardFull = OrchardStart + ChunkLength;
         /// <summary>The Blender meadow repeats every TileCount chunks.</summary>
         public const int TileCount = 12;
         /// <summary>Runners and the coin stay inside +-RunnerHalfWidth (m).</summary>

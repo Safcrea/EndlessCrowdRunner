@@ -43,6 +43,8 @@ namespace EndlessCrowd.EditorTools
             public readonly Dictionary<string, Material> Palette = new();
             public GameObject MeadowModel;
             public Material Meadow, Sky, Trail, DustParticles, PetalParticles, BestLine, BestFlag;
+            public Material CanyonGround, CanyonTransition;
+            public Material OrchardGround, OrchardTransition;
             public Material Skin, Pants, Shoe, MountainNear, MountainMid, MountainFar, Cloud;
             public Material[] Shirts, Caps, Hair;
             public Mesh Cube, Puff, Petal, Strip, Post, Flag, HayCollider, Beam, AuraRing;

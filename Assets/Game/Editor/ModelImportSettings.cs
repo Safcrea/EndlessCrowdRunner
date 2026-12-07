@@ -26,7 +26,9 @@ namespace EndlessCrowd.EditorTools
             // the game's palette material assets, and no prefab references the imported ones.
             importer.materialImportMode = ModelImporterMaterialImportMode.ImportStandard;
             // The content builder reads these meshes at edit time (terrain heights, combined chunk dressing).
-            importer.isReadable = assetPath.EndsWith("/MeadowEnvironment.fbx") || assetPath.EndsWith("/Props.fbx");
+            importer.isReadable = assetPath.EndsWith("/MeadowEnvironment.fbx") || assetPath.EndsWith("/Props.fbx")
+                                  || assetPath.EndsWith("/RedRockCanyonProps.fbx")
+                                  || assetPath.EndsWith("/AutumnOrchardProps.fbx");
             importer.meshCompression = ModelImporterMeshCompression.Off;
         }
     }

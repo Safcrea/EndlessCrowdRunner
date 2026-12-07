@@ -302,7 +302,7 @@ namespace EndlessCrowd
             forwardVelocity = Mathf.Max(-MaxBackwardSpeed * tuning.Speed, reflected.z);
             verticalVelocity = reflected.y;
 
-            bool isLog = obstacle.Kind is ObstacleKind.LogShort or ObstacleKind.LogLong;
+            bool isLog = obstacle.Kind is ObstacleKind.LogShort or ObstacleKind.LogLong or ObstacleKind.OrchardBranch;
             float liftHeight = isLog ? LogLiftHeight : obstacle.Kind == ObstacleKind.HayBale ? HayLiftHeight : 0f;
             if (fresh && grounded && liftHeight > 0f && LastImpactSpeed > LiftThreshold)
             {

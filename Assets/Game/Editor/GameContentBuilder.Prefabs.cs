@@ -19,6 +19,9 @@ namespace EndlessCrowd.EditorTools
             c.ChaserPrefab = BuildChaser(c);
             BuildObstacles(c);
             BuildCollectibles(c);
+            LoadCanyon(c);
+            LoadOrchard(c);
+            BuildOrchardObstacles(c);
             c.Chunks = new TrackChunk[Track.TileCount];
             for (int tile = 0; tile < Track.TileCount; tile++) c.Chunks[tile] = BuildChunk(c, tile);
             log.AppendLine($"Prefabs: Coin, Chaser, {c.Obstacles.Count} obstacles, {Track.TileCount} track chunks");
@@ -274,8 +277,17 @@ namespace EndlessCrowd.EditorTools
             bool jumpable = false, soft = false;
             switch (kind)
             {
+                case ObstacleKind.OrchardCrate:
+                {
+                    var box = go.AddComponent<BoxCollider>();
+                    box.center = b.center;
+                    box.size = b.size;
+                    shape = box;
+                    break;
+                }
                 case ObstacleKind.LogShort:
                 case ObstacleKind.LogLong:
+                case ObstacleKind.OrchardBranch:
                 {
                     var capsule = go.AddComponent<CapsuleCollider>();
                     capsule.direction = 0;
@@ -389,6 +401,8 @@ namespace EndlessCrowd.EditorTools
                 var ground = SaveMesh(flat.Build($"Chunk_{tile:00}_GroundCover"), folder: ChunksDir);
                 MeshNode("GroundCover", root.transform, ground, flat.Materials, false);
             }
+            WireCanyonChunk(c, root, chunk, tile);
+            WireOrchardChunk(c, root, chunk, tile);
             return SavePrefab<TrackChunk>(root, $"{ChunksDir}/Chunk_{tile:00}.prefab");
         }
 
@@ -419,6 +433,7 @@ namespace EndlessCrowd.EditorTools
                         batch.Add(rail.Mesh, railMaterials,
                             Matrix4x4.TRS(center + Vector3.up * height, rotation, new Vector3(1f, 1f, delta.magnitude)));
 
+                    if (!boundary) continue;
                     var wall = Node("Fence", boundary, GameLayers.Ground).AddComponent<BoxCollider>();
                     wall.transform.SetLocalPositionAndRotation(center + Vector3.up * 0.43f, rotation);
                     wall.size = new Vector3(0.16f, 1.25f, delta.magnitude);
@@ -426,7 +441,7 @@ namespace EndlessCrowd.EditorTools
             }
         }
 
-        static void AddDecor(Content c, MeshBatch shadowed, MeshBatch flat, float startZ, System.Random rng)
+        static void AddDecor(Content c, MeshBatch shadowed, MeshBatch flat, float startZ, System.Random rng, bool transition = false)
         {
             float R() => (float)rng.NextDouble();
 
@@ -443,6 +458,7 @@ namespace EndlessCrowd.EditorTools
                 float scale = (bush ? Mathf.Lerp(0.8f, 1.8f, R()) : Mathf.Lerp(0.8f, 1.5f, R())) * extraScale;
                 var rotation = Quaternion.Euler(0f, R() * 360f, 0f);
                 var position = new Vector3(x, c.Terrain.Height(x, startZ + z) + yOffset, z);
+                if (transition && UseCanyonDecor(x, z)) return;
                 (bush ? shadowed : flat).Add(Prop(c, mesh).Mesh, PropMaterials(c, mesh),
                     Matrix4x4.TRS(position, rotation, Vector3.one * scale));
             }

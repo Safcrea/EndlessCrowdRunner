@@ -7,12 +7,14 @@ namespace EndlessCrowd
     /// <summary>
     /// Time of day driven by distance. Each phase (sunset, night, dawn, day) is held fully over its own range of
     /// metres and blends into the next in between; the whole cycle then loops. By default the run opens at sunset,
-    /// night falls by 500 m and lasts to 800 m, then dawn and day follow. Drives the sun light, trilight ambient,
+    /// night falls by 500 m and lasts to 650 m, then dawn and day follow. Drives the sun light, trilight ambient,
     /// fog and the sky shader's global colours (no material is modified). Updates only when the whole-metre
     /// distance changes.
     /// </summary>
     public sealed class DayNightCycle : MonoBehaviour
     {
+        const float MinimumLightIntensity = 0.65f;
+
         [Serializable]
         public struct Phase
         {
@@ -95,7 +97,7 @@ namespace EndlessCrowd
                 RenderSettings.ambientGroundColor);
 
             sun.color = Color.Lerp(p.Light, q.Light, blend);
-            sun.intensity = Mathf.Lerp(p.LightIntensity, q.LightIntensity, blend);
+            sun.intensity = Mathf.Max(MinimumLightIntensity, Mathf.Lerp(p.LightIntensity, q.LightIntensity, blend));
             sun.shadowStrength = Mathf.Lerp(p.ShadowStrength, q.ShadowStrength, blend);
             sun.transform.rotation = Quaternion.Euler(Mathf.Lerp(p.LightPitch, q.LightPitch, blend), sunYaw, 0f);
         }

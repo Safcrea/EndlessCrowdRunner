@@ -2,7 +2,7 @@ using UnityEngine;
 
 namespace EndlessCrowd
 {
-    public enum ObstacleKind { LogShort, LogLong, HayBale, Boulder, Rock, FlowerBush }
+    public enum ObstacleKind { LogShort, LogLong, HayBale, Boulder, Rock, FlowerBush, OrchardCrate, OrchardBranch }
 
     /// <summary>
     /// A pooled track prop (one prefab per mesh variant). Runners and the coin read it through

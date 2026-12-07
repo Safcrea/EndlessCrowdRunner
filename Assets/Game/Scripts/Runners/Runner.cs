@@ -34,7 +34,7 @@ namespace EndlessCrowd
         [NonSerialized] public float SlowFactor = 0.78f;
 
         float acceleration = 4f, deceleration = 7f, turning = 12f, lateralSpeed = 5f;
-        float tumbleDuration = 1.6f, recoveryDuration = 0.65f, secondaryImpact = 3f, bushDrag = 18f;
+        float tumbleDuration = 2.5f, recoveryDuration = 0.65f, secondaryImpact = 3f, bushDrag = 18f;
         float momentum, slowTimer, recoverTimer, graceTimer, tumbleTimer, diveStart;
         Obstacle lastBush;
         readonly Collider[] overlaps = new Collider[24];
@@ -263,7 +263,7 @@ namespace EndlessCrowd
             State = RunnerState.Tumbling;
             TumbleCausedByPlayer = causedByPlayer;
             float severity = Mathf.InverseLerp(2f, 10f, impactSpeed < 0f ? CurrentSpeed : impactSpeed);
-            tumbleTimer = tumbleDuration * Mathf.Lerp(0.8f, 1.15f, severity);
+            tumbleTimer = tumbleDuration;
             var vel = new Vector3(LateralVelocity * 0.6f, Mathf.Lerp(1.4f, 3.2f, severity), CurrentSpeed * 0.69f);
             body.SetRagdoll(true, vel);
             CurrentSpeed = LateralVelocity = momentum = 0f;

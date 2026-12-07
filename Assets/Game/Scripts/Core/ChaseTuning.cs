@@ -68,7 +68,7 @@ namespace EndlessCrowd
         public Vector2 Skill = new(0.3f, 0.9f);
         public float ObstacleLookAhead = 6f;
         [Tooltip("Seconds on the ground after tripping on a prop.")]
-        public Vector2 TripGroundTime = new(1.0f, 2.0f);
+        public Vector2 TripGroundTime = new(2f, 3f);
         public float GetUpSeconds = 0.6f;
 
         [Header("Chaser count")]
@@ -95,7 +95,7 @@ namespace EndlessCrowd
         [Tooltip("Hands, arms, head or torso touching the coin within this window is a catch.")]
         public float DiveCatchWindow = 0.77f;
         [Tooltip("Seconds on the ground after a missed dive.")]
-        public Vector2 DiveGroundTime = new(1.0f, 2.6f);
+        public Vector2 DiveGroundTime = new(2f, 3f);
         public float DiveCooldown = 0.8f;
 
         [Header("Catch moment")]
@@ -173,7 +173,7 @@ namespace EndlessCrowd
         [Header("Milestones and time of day")]
         [Tooltip("Every this many metres the distance counter pops and flashes white.")]
         public int MilestoneEvery = 200;
-        [Tooltip("Time of day follows the distance (night at 500-800 m by default; ranges are on the Sun's DayNightCycle).")]
+        [Tooltip("Time of day follows distance. Phase ranges are on the Sun's DayNightCycle.")]
         public bool DayNightCycle = true;
 
         [Header("Pressure and diagnostics")]

@@ -32,8 +32,8 @@ namespace EndlessCrowd
         public static readonly Color Bush = Hex("5E9A5C");
 
         // The coin
-        public static readonly Color CoinFace = Hex("F7B733");
-        public static readonly Color CoinRim = Hex("EE9C2F");
+        public static readonly Color CoinFace = Hex("F4A638");
+        public static readonly Color CoinRim = Hex("E99032");
         public static readonly Color CoinStar = Hex("FFF0B0");
 
         // Runners

@@ -48,7 +48,7 @@ namespace EndlessCrowd
             var color = obstacle.Kind switch
             {
                 ObstacleKind.HayBale => Palette.Hay,
-                ObstacleKind.LogShort or ObstacleKind.LogLong => Palette.Bark,
+                ObstacleKind.LogShort or ObstacleKind.LogLong or ObstacleKind.OrchardCrate or ObstacleKind.OrchardBranch => Palette.Bark,
                 _ => Palette.Boulder,
             };
             events.RaisePuff(obstacle.TopBounds.center, color, 12);
@@ -56,7 +56,14 @@ namespace EndlessCrowd
 
         public void Spawn(in PlannedProp prop, TrackChunk chunk)
         {
-            int[] variants = poolsByKind[(int)prop.Kind];
+            var kind = prop.Z >= Track.OrchardFull ? prop.Kind switch
+            {
+                ObstacleKind.HayBale => ObstacleKind.OrchardCrate,
+                ObstacleKind.LogShort => ObstacleKind.OrchardBranch,
+                _ => prop.Kind,
+            } : prop.Kind;
+            int[] variants = poolsByKind[(int)kind];
+            if (variants.Length == 0) variants = poolsByKind[(int)prop.Kind];
             if (variants.Length == 0) return;
             var obstacle = pools[variants[prop.Variant % variants.Length]].Get();
             var slope = Quaternion.FromToRotation(Vector3.up, terrain.Normal(prop.X, prop.Z));

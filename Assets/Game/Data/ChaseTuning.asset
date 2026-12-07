@@ -43,7 +43,7 @@ MonoBehaviour:
   FunnelGap: 2
   Skill: {x: 0.3, y: 0.9}
   ObstacleLookAhead: 6
-  TripGroundTime: {x: 1, y: 2}
+  TripGroundTime: {x: 2, y: 3}
   GetUpSeconds: 0.6
   StartChasers: 6
   MetersPerExtraChaser: 100
@@ -57,7 +57,7 @@ MonoBehaviour:
   DiveLead: 0.42
   DiveLateralPrediction: 0.7
   DiveCatchWindow: 0.77
-  DiveGroundTime: {x: 1, y: 2.6}
+  DiveGroundTime: {x: 2, y: 3}
   DiveCooldown: 0.8
   CatchSlowMotion: 0.25
   CatchSlowSeconds: 2.2

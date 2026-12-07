@@ -132,6 +132,8 @@ namespace EndlessCrowd
                     ObstacleKind.HayBale => headOn ? "Head-on into a hay bale" : "Clipping a hay bale cost you",
                     ObstacleKind.Boulder or ObstacleKind.Rock => headOn ? "Head-on into a rock" : "A rock knocked your speed down",
                     ObstacleKind.LogShort or ObstacleKind.LogLong => headOn ? "Straight into a log" : "That log slowed you down",
+                    ObstacleKind.OrchardCrate => headOn ? "Straight into an apple crate" : "An apple crate slowed you down",
+                    ObstacleKind.OrchardBranch => headOn ? "Straight into a fallen branch" : "A branch slowed you down",
                     ObstacleKind.FlowerBush => "The flower bush dragged you back",
                     _ => "A bump slowed you down",
                 };

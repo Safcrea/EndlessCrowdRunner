@@ -153,18 +153,18 @@ namespace EndlessCrowd.EditorTools
             RenderSettings.skybox = c.Sky;
         }
 
-        /// <summary>Sunset (the opening look) to 350 m, night 500-800 m, dawn 900-1000 m, day 1100-1400 m, looping at 1500 m.</summary>
+        /// <summary>Sunset to 350 m, night 500-650 m, dawn 750-850 m, day 950-1400 m, looping at 1500 m.</summary>
         static void BuildDayNight(Content c, Light sun)
         {
             var cycle = sun.gameObject.AddComponent<DayNightCycle>();
             Wire(cycle, ("tuning", c.Tuning), ("events", c.Events), ("sun", sun), ("cycleLength", 1500f));
-            var ranges = new[] { new Vector2(0f, 350f), new Vector2(500f, 800f), new Vector2(900f, 1000f), new Vector2(1100f, 1400f) };
+            var ranges = new[] { new Vector2(0f, 350f), new Vector2(500f, 650f), new Vector2(750f, 850f), new Vector2(950f, 1400f) };
             var phases = new[]
             {
                 ("Sunset", "F79098", "FDAA8E", "E7A3B0", "FDE9A3", new Vector3(0f, 0.07f, 1f), "EBA8AE", "FFC1AE", "E0A9C2", "7C8DBA", "FFC896", 1.3f, 17f, 0.62f),
-                ("Night", "1E2350", "5A4E8C", "3B3670", "E9ECFF", new Vector3(0.28f, 0.3f, 1f), "433F75", "6870B8", "54528A", "2A2F52", "9DB2FF", 0.55f, 38f, 0.45f),
-                ("Dawn", "8FB8E6", "FFC9A8", "F3B9C3", "FFF0B8", new Vector3(-0.22f, 0.05f, 1f), "F1C6BE", "D6DDF5", "F2C6C4", "8D9CC2", "FFD2A8", 1.15f, 12f, 0.6f),
-                ("Day", "78BFEF", "CFEAF7", "B9DFD7", "FFF9DC", new Vector3(0.1f, 0.28f, 1f), "CBE4EE", "E8F1FF", "D8E8DD", "8FA68F", "FFF4E0", 1.3f, 48f, 0.55f),
+                ("Night", "1E2350", "5A4E8C", "3B3670", "E9ECFF", new Vector3(0.28f, 0.3f, 1f), "433F75", "6870B8", "54528A", "2A2F52", "9DB2FF", 0.65f, 38f, 0.45f),
+                ("Dawn", "8FB8E6", "FFC9A8", "F3B9C3", "FFF0B8", new Vector3(-0.22f, 0.05f, 1f), "F1C6BE", "D6DDF5", "F2C6C4", "8D9CC2", "FFD2A8", 1f, 12f, 0.6f),
+                ("Day", "78BFEF", "CFEAF7", "B9DFD7", "FFF9DC", new Vector3(0.1f, 0.28f, 1f), "CBE4EE", "B3C1DC", "AEBDAF", "7B877A", "FFF4E0", 1f, 48f, 0.55f),
             };
             var so = new SerializedObject(cycle);
             var array = so.FindProperty("phases");

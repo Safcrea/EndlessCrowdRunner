@@ -22,6 +22,7 @@ namespace EndlessCrowd
         [SerializeField] Text subtitle;
         [SerializeField] Color boostColor = new(1f, 0.71f, 0.2f);
         [SerializeField] Color magnetColor = new(0.91f, 0.27f, 0.24f);
+        [SerializeField] Color reviveColor = new(1f, 0.84f, 0.25f);
 
         float age = float.PositiveInfinity;
         Color flashColor;
@@ -29,6 +30,7 @@ namespace EndlessCrowd
         void Awake()
         {
             events.PowerupCollected += Show;
+            events.Revived += OnRevived;
             events.StateChanged += OnStateChanged;
             Hide();
         }
@@ -36,16 +38,25 @@ namespace EndlessCrowd
         void OnDestroy()
         {
             events.PowerupCollected -= Show;
+            events.Revived -= OnRevived;
             events.StateChanged -= OnStateChanged;
         }
 
         void Show(CollectibleKind kind, Vector3 position)
         {
             bool magnet = kind == CollectibleKind.Magnet;
-            flashColor = magnet ? magnetColor : boostColor;
-            title.text = magnet ? "MAGNET!" : "SPEED BOOST!";
-            title.color = flashColor;
-            subtitle.text = magnet ? "Coins fly to you" : "Smash through everything!";
+            Play(magnet ? magnetColor : boostColor, magnet ? "MAGNET!" : "SPEED BOOST!",
+                magnet ? "Coins fly to you" : "Smash through everything!");
+        }
+
+        void OnRevived() => Play(reviveColor, "SECOND CHANCE!", "Golden shield: smash through!");
+
+        void Play(Color color, string heading, string line)
+        {
+            flashColor = color;
+            title.text = heading;
+            title.color = color;
+            subtitle.text = line;
             age = 0f;
             flash.enabled = true;
             enabled = true;

@@ -5,11 +5,11 @@ using UnityEngine.Rendering;
 namespace EndlessCrowd
 {
     /// <summary>
-    /// Time of day driven by distance. Each phase (sunset, night, dawn, day) is held fully over its own range of
-    /// metres and blends into the next in between; the whole cycle then loops. By default the run opens at sunset,
-    /// night falls by 500 m and lasts to 650 m, then dawn and day follow. Drives the sun light, trilight ambient,
-    /// fog and the sky shader's global colours (no material is modified). Updates only when the whole-metre
-    /// distance changes.
+    /// Time of day driven by distance, different every run. The phases always follow the sky's natural order
+    /// (sunset, night, dawn, day, then sunset again), but each run starts at a random phase and every phase is held
+    /// for a random number of metres from its own range before blending into the next. Drives the sun light,
+    /// trilight ambient, fog and the sky shader's global colours (no material is modified). Updates only when the
+    /// whole-metre distance changes.
     /// </summary>
     public sealed class DayNightCycle : MonoBehaviour
     {
@@ -19,11 +19,15 @@ namespace EndlessCrowd
         public struct Phase
         {
             public string Name;
-            [Tooltip("Distance range (m) over which this phase is fully shown. In between phases the look blends.")]
-            public Vector2 FullRange;
+            [Tooltip("Metres this phase is fully shown for; each time it comes round, a length in this range is picked.")]
+            public Vector2 HoldMeters;
+            [Tooltip("A run may open in this phase.")]
+            public bool CanStartRun;
             public Color SkyTop, SkyHorizon, SkyBottom, SunDisc;
             [Tooltip("Direction of the sun (or moon) disc in the sky.")]
             public Vector3 SunDiscDirection;
+            [Tooltip("Strength of the soft glow around the disc (1 = the sky material's own glow).")]
+            [Range(0f, 1f)] public float SunGlow;
             public Color Fog;
             public Color AmbientSky, AmbientEquator, AmbientGround;
             public Color Light;
@@ -39,55 +43,89 @@ namespace EndlessCrowd
         static readonly int SkySunId = Shader.PropertyToID("_EC_SkySun");
         static readonly int SkySunDirId = Shader.PropertyToID("_EC_SkySunDir");
         static readonly int SkyBlendId = Shader.PropertyToID("_EC_SkyBlend");
+        static readonly int SkyGlowId = Shader.PropertyToID("_EC_SkyGlow");
 
         [SerializeField] ChaseTuning tuning;
         [SerializeField] RunEvents events;
         [SerializeField] Light sun;
         [SerializeField] float sunYaw = 160f;
-        [Tooltip("In order; the first must start at 0. After the last, the look blends back into the first by Cycle Length.")]
+        [Tooltip("In the sky's order; after the last comes the first again.")]
         [SerializeField] Phase[] phases = new Phase[0];
-        [Tooltip("Distance (m) after which the cycle repeats.")]
-        [SerializeField] float cycleLength = 1500f;
+        [Tooltip("Metres over which one phase blends into the next (random in this range).")]
+        [SerializeField] Vector2 blendMeters = new(90f, 130f);
+
+        // The schedule is built lazily as the run goes on: the current phase, where its hold ends, and where the
+        // blend into the next phase ends.
+        int current;
+        float holdEnd, blendEnd;
 
         void Awake()
         {
             events.DistanceChanged += OnDistanceChanged;
+            events.StateChanged += OnStateChanged;
             Shader.SetGlobalFloat(SkyBlendId, 1f);
+            NewSchedule();
             Apply(0f);
         }
 
         void OnDestroy()
         {
             events.DistanceChanged -= OnDistanceChanged;
+            events.StateChanged -= OnStateChanged;
             Shader.SetGlobalFloat(SkyBlendId, 0f); // edit mode shows the sky material's own colours again
         }
 
-        void OnDistanceChanged(int meters) => Apply(tuning.DayNightCycle ? meters : 0f);
+        void OnStateChanged(GameState state)
+        {
+            if (state != GameState.Ready) return;
+            NewSchedule();
+            Apply(0f);
+        }
+
+        void OnDistanceChanged(int meters) => Apply(meters);
+
+        void NewSchedule()
+        {
+            if (phases.Length == 0) return;
+            current = PickStart();
+            // Open somewhere inside the first phase so even the same phase doesn't always last as long.
+            holdEnd = Sample(phases[current].HoldMeters) * UnityEngine.Random.Range(0.5f, 1f);
+            blendEnd = holdEnd + Sample(blendMeters);
+        }
+
+        int PickStart()
+        {
+            int count = 0;
+            for (int i = 0; i < phases.Length; i++) if (phases[i].CanStartRun) count++;
+            if (count == 0) return 0;
+            int pick = UnityEngine.Random.Range(0, count);
+            for (int i = 0; i < phases.Length; i++)
+                if (phases[i].CanStartRun && pick-- == 0) return i;
+            return 0;
+        }
+
+        static float Sample(Vector2 range) => UnityEngine.Random.Range(range.x, Mathf.Max(range.x, range.y));
 
         void Apply(float meters)
         {
             if (phases.Length == 0) return;
-            float d = Mathf.Repeat(meters, Mathf.Max(1f, cycleLength));
-            int a = 0, b = 0;
-            float blend = 0f;
-            for (int i = 0; i < phases.Length; i++)
+            if (!tuning.DayNightCycle) meters = 0f;
+            while (meters > blendEnd)
             {
-                var range = phases[i].FullRange;
-                float nextStart = i + 1 < phases.Length ? phases[i + 1].FullRange.x : cycleLength;
-                if (d < range.x) continue;
-                a = i;
-                b = (i + 1) % phases.Length;
-                // Inside the phase's own range: hold it. Past it: blend toward the next phase.
-                blend = d <= range.y ? 0f : Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(range.y, nextStart, d));
+                current = (current + 1) % phases.Length;
+                holdEnd = blendEnd + Sample(phases[current].HoldMeters);
+                blendEnd = holdEnd + Sample(blendMeters);
             }
-            var p = phases[a];
-            var q = phases[b];
+            float blend = meters <= holdEnd ? 0f : Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(holdEnd, blendEnd, meters));
+            var p = phases[current];
+            var q = phases[(current + 1) % phases.Length];
 
             Shader.SetGlobalColor(SkyTopId, Color.Lerp(p.SkyTop, q.SkyTop, blend));
             Shader.SetGlobalColor(SkyHorizonId, Color.Lerp(p.SkyHorizon, q.SkyHorizon, blend));
             Shader.SetGlobalColor(SkyBottomId, Color.Lerp(p.SkyBottom, q.SkyBottom, blend));
             Shader.SetGlobalColor(SkySunId, Color.Lerp(p.SunDisc, q.SunDisc, blend));
             Shader.SetGlobalVector(SkySunDirId, Vector3.Slerp(p.SunDiscDirection.normalized, q.SunDiscDirection.normalized, blend));
+            Shader.SetGlobalFloat(SkyGlowId, Mathf.Lerp(p.SunGlow, q.SunGlow, blend));
 
             RenderSettings.fogColor = Color.Lerp(p.Fog, q.Fog, blend);
             RenderSettings.ambientSkyColor = Color.Lerp(p.AmbientSky, q.AmbientSky, blend);

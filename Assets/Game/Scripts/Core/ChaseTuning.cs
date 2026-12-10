@@ -71,6 +71,14 @@ namespace EndlessCrowd
         public Vector2 TripGroundTime = new(2f, 3f);
         public float GetUpSeconds = 0.6f;
 
+        [Header("Easy start (new players): eases into the full chase by EaseUntil")]
+        [Tooltip("Metres over which the opening help fades out. Past this the chase is exactly as hard as without it.")]
+        public float EaseUntil = 500f;
+        [Tooltip("Opening pack size; rises to StartChasers by EaseUntil (plus the usual one per MetersPerExtraChaser).")]
+        public int EasyStartChasers = 4;
+        [Tooltip("Dive crouch (the warning) at 0 m, shrinking to DiveWindup by EaseUntil. Human reaction is ~0.25 s.")]
+        public float EasyDiveWindup = 0.4f;
+
         [Header("Chaser count")]
         public int StartChasers = 6;
         [Tooltip("One extra chaser every this many metres.")]
@@ -81,12 +89,12 @@ namespace EndlessCrowd
         [Tooltip("...and waits this long before running (s).")]
         public float StartWait = 1f;
         [Tooltip("No dives at all for the first seconds of a run.")]
-        public float NoDiveSeconds = 3f;
+        public float NoDiveSeconds = 5f;
 
         [Header("Dive (telegraphed, then committed)")]
         public float DiveRangeBehind = 3f;
         public float DiveRangeSide = 2.2f;
-        [Tooltip("Crouch before the leap: the player's warning.")]
+        [Tooltip("Crouch before the leap: the player's warning, once the easy start is over (see EasyDiveWindup).")]
         public float DiveWindup = 0.2f;
         [Tooltip("The leap aims where the coin will be this many seconds later.")]
         public float DiveLead = 0.42f;
@@ -173,7 +181,7 @@ namespace EndlessCrowd
         [Header("Milestones and time of day")]
         [Tooltip("Every this many metres the distance counter pops and flashes white.")]
         public int MilestoneEvery = 200;
-        [Tooltip("Time of day follows distance. Phase ranges are on the Sun's DayNightCycle.")]
+        [Tooltip("Time of day follows distance, in a random schedule each run. Phase lengths are on the Sun's DayNightCycle.")]
         public bool DayNightCycle = true;
 
         [Header("Pressure and diagnostics")]
@@ -218,8 +226,14 @@ namespace EndlessCrowd
         internal float LookAheadNow => ObstacleLookAhead * Speed;
         internal float CapAt(float meters) => (ChaserCapBase + ChaserCapPerMeter * Mathf.Max(0f, meters)) * Speed;
         internal float MarginAt(float meters) => (ChaserMarginBase + ChaserMarginPerMeter * Mathf.Max(0f, meters)) * Speed;
-        internal int ChasersAt(float meters) =>
-            Mathf.Clamp(StartChasers + Mathf.FloorToInt(Mathf.Max(0f, meters) / Mathf.Max(1f, MetersPerExtraChaser)), 1, Mathf.Max(1, MaxChasers));
+        internal float Ease(float meters) => Mathf.Clamp01(Mathf.Max(0f, meters) / Mathf.Max(1f, EaseUntil));
+        internal float DiveWindupAt(float meters) => Mathf.Lerp(Mathf.Max(DiveWindup, EasyDiveWindup), DiveWindup, Ease(meters));
+        internal int ChasersAt(float meters)
+        {
+            int opening = Mathf.RoundToInt(Mathf.Lerp(Mathf.Min(EasyStartChasers, StartChasers), StartChasers, Ease(meters)));
+            int extra = Mathf.FloorToInt(Mathf.Max(0f, meters) / Mathf.Max(1f, MetersPerExtraChaser));
+            return Mathf.Clamp(opening + extra, 1, Mathf.Max(1, MaxChasers));
+        }
     }
 
     public enum ChasePressure { Low, Medium, High, Critical }

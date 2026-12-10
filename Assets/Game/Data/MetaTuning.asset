@@ -1,0 +1,42 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 69e4a9168cf25984a8dd023cc6a652d1, type: 3}
+  m_Name: MetaTuning
+  m_EditorClassIdentifier: Assembly-CSharp::EndlessCrowd.MetaTuning
+  ReviveOfferSeconds: 5
+  ReviveShieldMeters: 70
+  ReviveMinMeters: 60
+  UpgradeCosts: 960000002c01000058020000e803000040060000
+  BoostMetersPerLevel: 10
+  MagnetMetersPerLevel: 10
+  TripChainBonusPerExtra: 1
+  TripChainSlowMoFrom: 3
+  TripChainHitStop: 0.18
+  TripChainHitStopScale: 0.25
+  MissionRewardBase: 40
+  MissionRewardPerTier: 30
+  MissionsPerTier: 3
+  Missions:
+  - Goal: 0
+    Targets: 96000000fa0000009001000058020000f8020000e8030000dc050000
+  - Goal: 1
+    Targets: 0f0000001e000000320000005000000078000000
+  - Goal: 2
+    Targets: 02000000030000000400000005000000
+  - Goal: 3
+    Targets: 0a000000190000003200000064000000c8000000
+  - Goal: 4
+    Targets: 050000000f0000001e0000003c000000
+  - Goal: 5
+    Targets: 02000000050000000a00000014000000
+  - Goal: 6
+    Targets: 32000000960000002c01000058020000e8030000

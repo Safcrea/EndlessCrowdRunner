@@ -32,6 +32,11 @@ namespace EndlessCrowd.EditorTools
             game.AddComponent<MobileRuntimeSettings>();
             var debug = game.AddComponent<ChaseDebug>();
             var powerups = game.AddComponent<PowerupController>();
+            var progression = game.AddComponent<Progression>();
+            Wire(progression, ("meta", c.Meta));
+            var ads = game.AddComponent<RewardedAds>();
+            var haptics = game.AddComponent<HapticsFeedback>();
+            Wire(haptics, ("events", c.Events), ("progression", progression));
 
             // Coin and input
             var coin = (RollingCoin)PrefabUtility.InstantiatePrefab(c.CoinPrefab);
@@ -98,22 +103,24 @@ namespace EndlessCrowd.EditorTools
                 Wire(runners[i], ("lookup", lookup));
                 Wire(brains[i], ("coin", coin), ("pack", pack), ("lookup", lookup));
             }
-            Wire(pack, ("tuning", c.Tuning), ("coin", coin), ("lookup", lookup),
+            Wire(pack, ("tuning", c.Tuning), ("events", c.Events), ("coin", coin), ("lookup", lookup),
                 ("runners", runners), ("brains", brains), ("appearances", looks));
 
             var bestMarker = BuildBestMarker(c);
             BuildVfx(c);
-            var menuButton = BuildHud(c, input);
+            var hud = BuildHud(c, input, progression, ads, cameraRig.GetComponent<Camera>());
+            BuildAudioPlayer(c, progression, input);
 
-            Wire(input, ("coin", coin), ("pauseButton", menuButton));
+            Wire(input, ("coin", coin), ("pauseButton", hud.Menu), ("buttons", hud.Buttons));
             Wire(pressure, ("tuning", c.Tuning), ("coin", coin), ("pack", pack));
-            Wire(feedback, ("tuning", c.Tuning), ("events", c.Events), ("coin", coin), ("pack", pack));
+            Wire(feedback, ("tuning", c.Tuning), ("events", c.Events), ("coin", coin), ("pack", pack), ("meta", c.Meta));
             Wire(debug, ("tuning", c.Tuning), ("run", run), ("pressure", pressure), ("pack", pack));
             Wire(powerups, ("tuning", c.Tuning), ("events", c.Events), ("coin", coin), ("pack", pack), ("field", field),
-                ("cameraRig", cameraRig));
+                ("cameraRig", cameraRig), ("progression", progression));
             Wire(run, ("tuning", c.Tuning), ("events", c.Events), ("coin", coin), ("input", input), ("track", track),
                 ("pack", pack), ("pressure", pressure), ("feedback", feedback), ("cameraRig", cameraRig),
-                ("bestMarker", bestMarker), ("collectibles", field), ("powerups", powerups));
+                ("bestMarker", bestMarker), ("collectibles", field), ("powerups", powerups), ("progression", progression),
+                ("ads", ads), ("reviveButton", hud.Revive), ("declineButton", hud.Decline));
 
             EditorSceneManager.SaveScene(scene, ScenePath);
             EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(ScenePath, true) };
@@ -133,6 +140,29 @@ namespace EndlessCrowd.EditorTools
                 c.Obstacles[i] = (Load<Obstacle>($"{ObstaclesDir}/{c.ObstacleNames[i]}.prefab"), c.Obstacles[i].Prewarm);
             for (int i = 0; i < c.Collectibles.Count; i++)
                 c.Collectibles[i] = (Load<Collectible>($"{CollectiblesDir}/{c.CollectibleNames[i]}.prefab"), c.Collectibles[i].Prewarm);
+            foreach (string name in c.Sfx.Keys.ToArray())
+                c.Sfx[name] = AssetDatabase.LoadAssetAtPath<AudioClip>($"{AudioDir}/{name}.wav");
+        }
+
+        /// <summary>The sound player and its fixed voices (2D, never created at runtime).</summary>
+        static void BuildAudioPlayer(Content c, Progression progression, PlayerInputDriver input)
+        {
+            var root = Node("Audio", null);
+            var voices = new AudioSource[6];
+            for (int i = 0; i < voices.Length; i++)
+            {
+                var source = Node($"Voice_{i}", root.transform).AddComponent<AudioSource>();
+                source.playOnAwake = false;
+                source.spatialBlend = 0f;
+                source.dopplerLevel = 0f;
+                source.priority = 64;
+                voices[i] = source;
+            }
+            Wire(root.AddComponent<GameAudio>(), ("events", c.Events), ("progression", progression), ("input", input),
+                ("voices", voices), ("coin", c.Sfx["Coin"]), ("powerup", c.Sfx["Powerup"]), ("trip", c.Sfx["Trip"]),
+                ("diveWarning", c.Sfx["DiveWarning"]), ("dodge", c.Sfx["Dodge"]), ("milestone", c.Sfx["Milestone"]),
+                ("caught", c.Sfx["Caught"]), ("revive", c.Sfx["Revive"]), ("button", c.Sfx["Button"]),
+                ("heartbeat", c.Sfx["Heartbeat"]), ("tick", c.Sfx["Tick"]), ("tally", c.Sfx["Tally"]));
         }
 
         // ------------------------------------------------------------------ look
@@ -153,16 +183,22 @@ namespace EndlessCrowd.EditorTools
             RenderSettings.skybox = c.Sky;
         }
 
-        /// <summary>Sunset to 350 m, night 500-650 m, dawn 750-850 m, day 950-1400 m, looping at 1500 m.</summary>
+        /// <summary>
+        /// Sunset, night, dawn and day in the sky's order, each held for a random length every time it comes round,
+        /// and each run opens in a random daylight phase. Night is the shortest, and is a bright moonlit night: the
+        /// sky goes dark, but the track keeps most of its daytime light, so turns stay as readable as by day.
+        /// </summary>
         static void BuildDayNight(Content c, Light sun)
         {
             var cycle = sun.gameObject.AddComponent<DayNightCycle>();
-            Wire(cycle, ("tuning", c.Tuning), ("events", c.Events), ("sun", sun), ("cycleLength", 1500f));
-            var ranges = new[] { new Vector2(0f, 350f), new Vector2(500f, 650f), new Vector2(750f, 850f), new Vector2(950f, 1400f) };
+            Wire(cycle, ("tuning", c.Tuning), ("events", c.Events), ("sun", sun), ("blendMeters", new Vector2(90f, 130f)));
+            var holds = new[] { new Vector2(150f, 300f), new Vector2(120f, 220f), new Vector2(100f, 180f), new Vector2(300f, 500f) };
+            var canStart = new[] { true, false, true, true };
+            var glow = new[] { 1f, 0.2f, 1f, 1f }; // a faint moon halo keeps the night sky dark
             var phases = new[]
             {
                 ("Sunset", "F79098", "FDAA8E", "E7A3B0", "FDE9A3", new Vector3(0f, 0.07f, 1f), "EBA8AE", "FFC1AE", "E0A9C2", "7C8DBA", "FFC896", 1.3f, 17f, 0.62f),
-                ("Night", "1E2350", "5A4E8C", "3B3670", "E9ECFF", new Vector3(0.28f, 0.3f, 1f), "433F75", "6870B8", "54528A", "2A2F52", "9DB2FF", 0.65f, 38f, 0.45f),
+                ("Night", "070A22", "1A2152", "182050", "F2F4FF", new Vector3(0.28f, 0.3f, 1f), "28306A", "9AA6E6", "8A92CC", "4E5688", "C2D0FF", 0.85f, 38f, 0.55f),
                 ("Dawn", "8FB8E6", "FFC9A8", "F3B9C3", "FFF0B8", new Vector3(-0.22f, 0.05f, 1f), "F1C6BE", "D6DDF5", "F2C6C4", "8D9CC2", "FFD2A8", 1f, 12f, 0.6f),
                 ("Day", "78BFEF", "CFEAF7", "B9DFD7", "FFF9DC", new Vector3(0.1f, 0.28f, 1f), "CBE4EE", "B3C1DC", "AEBDAF", "7B877A", "FFF4E0", 1f, 48f, 0.55f),
             };
@@ -174,12 +210,14 @@ namespace EndlessCrowd.EditorTools
                 var (name, top, horizon, bottom, disc, discDir, fog, ambSky, ambEq, ambGround, light, intensity, pitch, shadow) = phases[i];
                 var e = array.GetArrayElementAtIndex(i);
                 e.FindPropertyRelative("Name").stringValue = name;
-                e.FindPropertyRelative("FullRange").vector2Value = ranges[i];
+                e.FindPropertyRelative("HoldMeters").vector2Value = holds[i];
+                e.FindPropertyRelative("CanStartRun").boolValue = canStart[i];
                 e.FindPropertyRelative("SkyTop").colorValue = Palette.Hex(top);
                 e.FindPropertyRelative("SkyHorizon").colorValue = Palette.Hex(horizon);
                 e.FindPropertyRelative("SkyBottom").colorValue = Palette.Hex(bottom);
                 e.FindPropertyRelative("SunDisc").colorValue = Palette.Hex(disc);
                 e.FindPropertyRelative("SunDiscDirection").vector3Value = discDir;
+                e.FindPropertyRelative("SunGlow").floatValue = glow[i];
                 e.FindPropertyRelative("Fog").colorValue = Palette.Hex(fog);
                 e.FindPropertyRelative("AmbientSky").colorValue = Palette.Hex(ambSky);
                 e.FindPropertyRelative("AmbientEquator").colorValue = Palette.Hex(ambEq);
@@ -382,10 +420,11 @@ namespace EndlessCrowd.EditorTools
         /// <summary>
         /// Portrait HUD (reference 1080x1920). Parts that change at runtime sit on their own nested canvases so a
         /// change only rebuilds that canvas. No GraphicRaycaster and no EventSystem: nothing is raycast.
-        /// Returns the menu (pause) button rect for the input driver.
+        /// Returns the menu (pause) button rect and the tappable menu buttons for the input driver.
         /// </summary>
-        static RectTransform BuildHud(Content c, PlayerInputDriver input)
+        static HudParts BuildHud(Content c, PlayerInputDriver input, Progression progression, RewardedAds ads, Camera worldCamera)
         {
+            var buttons = new System.Collections.Generic.List<ScreenButton>();
             hudFont = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
             var hud = Node("HUD", null, LayerMask.NameToLayer("UI"));
             var canvas = hud.AddComponent<Canvas>();
@@ -433,7 +472,24 @@ namespace EndlessCrowd.EditorTools
             var coinCount = Txt(Rect("Count", counter, Vector2.zero, Vector2.one, new Vector2(1f, 0.5f), new Vector2(-100f, 0f), new Vector2(-100f, 0f)),
                 "0", 72, Palette.HudText);
             coinCount.alignment = TextAnchor.MiddleRight;
-            Wire(labels.gameObject.AddComponent<CoinCounterView>(), ("events", c.Events), ("count", coinCount), ("icon", coinIcon));
+            var bonusTag = Txt(Rect("Bonus", counter, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(0f, -70f), new Vector2(240f, 60f)),
+                "+0", 48, Palette.Hex("F7C23A"));
+            bonusTag.alignment = TextAnchor.MiddleRight;
+            var bonusOutline = bonusTag.gameObject.AddComponent<Outline>();
+            bonusOutline.effectColor = new Color(0.35f, 0.2f, 0.05f, 0.8f);
+            bonusOutline.effectDistance = new Vector2(3f, -3f);
+            // Coins flying from the pick-up into the counter (their own canvas: they move every frame).
+            var flyCanvas = SubCanvas("CoinFlyCanvas", root);
+            var flyers = new RectTransform[10];
+            for (int i = 0; i < flyers.Length; i++)
+            {
+                flyers[i] = Rect($"Flyer_{i}", flyCanvas, Half, Half, Half, Vector2.zero, new Vector2(64f, 64f));
+                Img(flyers[i], c.Circle, Palette.Hex("F7C23A"));
+                Img(Rect("Shine", flyers[i], Half, Half, Half, new Vector2(-7f, 7f), new Vector2(26f, 26f)), c.Circle, Palette.Hex("FFE88A"));
+                flyers[i].gameObject.SetActive(false);
+            }
+            Wire(labels.gameObject.AddComponent<CoinCounterView>(), ("events", c.Events), ("worldCamera", worldCamera), ("canvasRect", flyCanvas),
+                ("count", coinCount), ("icon", coinIcon), ("flyers", flyers), ("bonusTag", bonusTag), ("flashColor", Palette.Hex("F28C28")));
 
             // Power-up meters under the coin counter.
             var meters = SubCanvas("PowerupCanvas", safe);
@@ -457,14 +513,15 @@ namespace EndlessCrowd.EditorTools
             Txt(Rect("Title", start.transform, Top, Top, Top, new Vector2(0f, -250f), new Vector2(960f, 120f)), "Keep the coin away", 92, Color.white);
             Txt(Rect("Hint", start.transform, Top, Top, Top, new Vector2(0f, -360f), new Vector2(960f, 128f)),
                 "You can't outrun them, only out-turn them\nCut sideways and lead them into the props", 44, Palette.HudText);
+            BuildStartMenu(c, start.transform, progression, buttons);
 
             // Floating joystick (moves every frame while held).
             var stick = SubCanvas("JoystickCanvas", root);
-            var ring = Rect("JoyRing", stick, Vector2.zero, Vector2.zero, Half, Vector2.zero, new Vector2(300f, 300f));
+            var ring = Rect("JoyRing", stick, Vector2.zero, Vector2.zero, Half, Vector2.zero, new Vector2(210f, 210f));
             var ringImage = Img(ring, c.Ring, new Color(1f, 1f, 1f, 0.5f));
-            var knob = Rect("JoyKnob", stick, Vector2.zero, Vector2.zero, Half, Vector2.zero, new Vector2(130f, 130f));
+            var knob = Rect("JoyKnob", stick, Vector2.zero, Vector2.zero, Half, Vector2.zero, new Vector2(80f, 80f));
             var knobImage = Img(knob, c.Circle, new Color(1f, 1f, 1f, 0.45f));
-            Wire(stick.gameObject.AddComponent<JoystickView>(), ("input", input), ("canvasRect", root), ("ring", ring), ("knob", knob),
+            Wire(stick.gameObject.AddComponent<JoystickView>(), ("input", input), ("events", c.Events), ("canvasRect", root), ("ring", ring), ("knob", knob),
                 ("ringImage", ringImage), ("knobImage", knobImage));
 
             // Power-up grab: screen flash plus a title that stamps in.
@@ -499,21 +556,183 @@ namespace EndlessCrowd.EditorTools
             // Result card (its hint pulses, so it gets its own canvas).
             var result = SubCanvas("ResultCanvas", root);
             Img(result, null, shade);
-            var card = Rect("Card", result, Half, Half, Half, Vector2.zero, new Vector2(900f, 660f));
+            var card = Rect("Card", result, Half, Half, Half, Vector2.zero, new Vector2(900f, 980f));
             Img(card, c.Circle, new Color(1f, 0.96f, 0.92f, 0.97f)).type = Image.Type.Sliced;
-            var title = Txt(Rect("Title", card, Top, Top, Top, new Vector2(0f, -60f), new Vector2(800f, 110f)), "Caught!", 76, Palette.HudText);
-            var stats = Txt(Rect("Stats", card, Half, Half, Half, Vector2.zero, new Vector2(800f, 260f)), "", 60, Palette.HudText);
+            var title = Txt(Rect("Title", card, Top, Top, Top, new Vector2(0f, -50f), new Vector2(800f, 110f)), "Caught!", 76, Palette.HudText);
+            var stats = Txt(Rect("Stats", card, Top, Top, Top, new Vector2(0f, -185f), new Vector2(800f, 250f)), "", 60, Palette.HudText);
+            stats.alignment = TextAnchor.UpperCenter;
+            // The run's coins, counted up when the card appears.
+            var tallyIcon = Rect("CoinIcon", card, Half, Half, Half, new Vector2(-110f, -10f), new Vector2(100f, 100f));
+            var tallyBurst = Img(Rect("Burst", card, Half, Half, Half, new Vector2(-110f, -10f), new Vector2(110f, 110f)), c.Ring, Palette.Hex("F7C23A"));
+            tallyBurst.transform.SetSiblingIndex(tallyIcon.GetSiblingIndex());
+            Img(tallyIcon, c.Circle, Palette.Hex("F7C23A"));
+            Img(Rect("Shine", tallyIcon, Half, Half, Half, new Vector2(-10f, 10f), new Vector2(40f, 40f)), c.Circle, Palette.Hex("FFE88A"));
+            var tallyCountRect = Rect("CoinCount", card, Half, Half, new Vector2(0f, 0.5f), new Vector2(-45f, -10f), new Vector2(420f, 120f));
+            var tallyCount = Txt(tallyCountRect, "+0", 96, Palette.Hex("E39A26"));
+            tallyCount.alignment = TextAnchor.MiddleLeft;
+            var tallyTotal = Txt(Rect("CoinTotal", card, Half, Half, Half, new Vector2(0f, -98f), new Vector2(800f, 50f)), "Total 0", 38,
+                new Color(Palette.HudText.r, Palette.HudText.g, Palette.HudText.b, 0.75f));
+            var nudge = Txt(Rect("Nudge", card, Half, Half, Half, new Vector2(0f, -230f), new Vector2(820f, 160f)), "", 42, Palette.HudAccent);
             var bottom = new Vector2(0.5f, 0f);
             var hintRect = Rect("Hint", card, bottom, bottom, bottom, new Vector2(0f, 60f), new Vector2(800f, 80f));
             Txt(hintRect, "Tap to run again", 50, Palette.HudAccent);
             var hint = hintRect.gameObject.AddComponent<CanvasGroup>();
             hint.interactable = hint.blocksRaycasts = false;
             result.gameObject.SetActive(false);
+            Wire(hud.AddComponent<ResultCoinTallyView>(), ("events", c.Events), ("count", tallyCount), ("total", tallyTotal),
+                ("icon", tallyIcon), ("burst", tallyBurst), ("landColor", Palette.Hex("F26B1D")));
 
-            Wire(hud.AddComponent<ScreenPanelsView>(), ("events", c.Events), ("startPanel", start), ("pausePanel", pause),
-                ("resultPanel", result.gameObject), ("resultTitle", title), ("resultStats", stats), ("resultHint", hint),
-                ("titleColor", Palette.HudText), ("newBestColor", Palette.HudAccent));
-            return menu;
+            Wire(hud.AddComponent<ScreenPanelsView>(), ("events", c.Events), ("progression", progression), ("startPanel", start),
+                ("pausePanel", pause), ("resultPanel", result.gameObject), ("resultTitle", title), ("resultStats", stats),
+                ("resultNudge", nudge), ("resultHint", hint), ("titleColor", Palette.HudText), ("newBestColor", Palette.HudAccent));
+
+            // Shop and revive sit on top of everything; their buttons are checked first.
+            BuildShop(c, root, progression, buttons);
+            var (revive, decline) = BuildReviveOffer(c, root, ads, buttons);
+            return new HudParts { Menu = menu, Buttons = buttons.ToArray(), Revive = revive, Decline = decline };
+        }
+
+        struct HudParts
+        {
+            public RectTransform Menu;
+            public ScreenButton[] Buttons;
+            public ScreenButton Revive, Decline;
+        }
+
+        /// <summary>A pill button: background, centred label, and the ScreenButton the input driver presses.</summary>
+        static (ScreenButton Button, Text Label, Image Image) Pill(Content c, Transform parent, string name, Vector2 anchor,
+            Vector2 position, Vector2 size, Color color, string label, int fontSize, Color textColor,
+            System.Collections.Generic.List<ScreenButton> buttons)
+        {
+            var rect = Rect(name, parent, anchor, anchor, Half, position, size);
+            var image = Img(rect, c.Circle, color);
+            image.type = Image.Type.Sliced;
+            var text = Txt(Rect("Label", rect, Vector2.zero, Vector2.one, Half, Vector2.zero, Vector2.zero), label, fontSize, textColor);
+            var button = rect.gameObject.AddComponent<ScreenButton>();
+            Wire(button, ("rect", rect));
+            buttons.Add(button);
+            return (button, text, image);
+        }
+
+        /// <summary>Start screen extras: missions card, saved coins, shop button, sound and vibration switches.</summary>
+        static void BuildStartMenu(Content c, Transform start, Progression progression, System.Collections.Generic.List<ScreenButton> buttons)
+        {
+            // Below the coin and the pack, so the opening view stays clear.
+            var card = Rect("Missions", start, Half, Half, Half, new Vector2(0f, -310f), new Vector2(920f, 330f));
+            Img(card, c.Circle, new Color(1f, 0.97f, 0.93f, 0.88f)).type = Image.Type.Sliced;
+            Txt(Rect("Header", card, Top, Top, Top, new Vector2(0f, -16f), new Vector2(860f, 64f)), "MISSIONS", 40, Palette.HudAccent);
+            var labels = new Text[MissionBoard.Slots];
+            var progress = new Text[MissionBoard.Slots];
+            for (int i = 0; i < MissionBoard.Slots; i++)
+            {
+                float y = -112f - i * 74f;
+                labels[i] = Txt(Rect($"Mission{i}", card, Top, Top, Top, new Vector2(-70f, y), new Vector2(700f, 70f)), "", 36, Palette.HudText);
+                labels[i].alignment = TextAnchor.MiddleLeft;
+                progress[i] = Txt(Rect($"Progress{i}", card, Top, Top, Top, new Vector2(340f, y), new Vector2(200f, 70f)), "", 36, Palette.HudAccent);
+                progress[i].alignment = TextAnchor.MiddleRight;
+            }
+
+            var bottom = new Vector2(0.5f, 0f);
+            var shop = Pill(c, start, "Shop", bottom, new Vector2(0f, 330f), new Vector2(680f, 140f), Palette.HudAccent, "SHOP", 58, Color.white, buttons);
+            var coins = shop.Label;
+            var sound = Pill(c, start, "Sound", bottom, new Vector2(-230f, 160f), new Vector2(420f, 104f), Palette.HudButton, "", 38, Color.white, buttons);
+            var haptics = Pill(c, start, "Vibration", bottom, new Vector2(230f, 160f), new Vector2(420f, 104f), Palette.HudButton, "", 38, Color.white, buttons);
+            Wire(start.gameObject.AddComponent<MenuView>(), ("events", c.Events), ("progression", progression), ("coinsText", coins),
+                ("missionLabels", labels), ("missionProgress", progress), ("soundButton", sound.Button), ("soundLabel", sound.Label),
+                ("hapticsButton", haptics.Button), ("hapticsLabel", haptics.Label));
+        }
+
+        /// <summary>The shop: a full-screen panel (itself a button, so taps never fall through) with the upgrade rows.</summary>
+        static void BuildShop(Content c, RectTransform root, Progression progression, System.Collections.Generic.List<ScreenButton> buttons)
+        {
+            var canvas = SubCanvas("ShopCanvas", root);
+            var panel = Rect("Shop", canvas, Vector2.zero, Vector2.one, Half, Vector2.zero, Vector2.zero);
+            Img(panel, null, new Color(Palette.HudText.r, Palette.HudText.g, Palette.HudText.b, 0.6f));
+            var blocker = panel.gameObject.AddComponent<ScreenButton>();
+            Wire(blocker, ("rect", panel));
+            buttons.Add(blocker);
+
+            var card = Rect("Card", panel, Half, Half, Half, Vector2.zero, new Vector2(960f, 1180f));
+            Img(card, c.Circle, new Color(1f, 0.96f, 0.92f, 0.98f)).type = Image.Type.Sliced;
+            Txt(Rect("Title", card, Top, Top, Top, new Vector2(0f, -70f), new Vector2(860f, 110f)), "SHOP", 86, Palette.HudText);
+            var coins = Txt(Rect("Coins", card, Top, Top, Top, new Vector2(0f, -165f), new Vector2(860f, 70f)), "", 50, Palette.Hex("E39A26"));
+
+            var rows = new ShopView.Row[2];
+            var specs = new[]
+            {
+                (UpgradeKind.SpeedBoost, "Speed Boost", "Each level: boost lasts 10 m longer", Palette.Hex("F28C28")),
+                (UpgradeKind.Magnet, "Magnet", "Each level: magnet lasts 10 m longer", Palette.Hex("E8463C")),
+            };
+            for (int i = 0; i < specs.Length; i++)
+            {
+                var (kind, name, about, color) = specs[i];
+                var row = Rect(name, card, Top, Top, Top, new Vector2(0f, -330f - i * 250f), new Vector2(880f, 220f));
+                Img(row, c.Circle, new Color(1f, 1f, 1f, 0.9f)).type = Image.Type.Sliced;
+                Img(Rect("Swatch", row, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), Half, new Vector2(70f, 0f), new Vector2(84f, 84f)), c.Circle, color);
+                var left = new Vector2(0f, 0.5f);
+                var title = Txt(Rect("Name", row, left, left, left, new Vector2(135f, 50f), new Vector2(480f, 70f)), name, 50, Palette.HudText);
+                title.alignment = TextAnchor.MiddleLeft;
+                var desc = Txt(Rect("About", row, left, left, left, new Vector2(135f, -5f), new Vector2(480f, 50f)), about, 28, Palette.HudText);
+                desc.alignment = TextAnchor.MiddleLeft;
+                desc.fontStyle = FontStyle.Normal;
+                var level = Txt(Rect("Level", row, left, left, left, new Vector2(135f, -58f), new Vector2(480f, 50f)), "", 32, Palette.HudAccent);
+                level.alignment = TextAnchor.MiddleLeft;
+                var buy = Pill(c, row, "Buy", new Vector2(1f, 0.5f), new Vector2(-140f, 0f), new Vector2(230f, 120f), Palette.HudAccent, "", 50,
+                    Color.white, buttons);
+                rows[i] = new ShopView.Row { Kind = kind, Level = level, Price = buy.Label, Buy = buy.Button, BuyImage = buy.Image };
+            }
+            var note = Txt(Rect("Rollers", card, Top, Top, Top, new Vector2(0f, -860f), new Vector2(860f, 110f)),
+                "More rolling objects coming soon:\ncheese wheel, donut, football...", 34, Palette.HudText);
+            note.fontStyle = FontStyle.Italic;
+            var bottom = new Vector2(0.5f, 0f);
+            var close = Pill(c, card, "Close", bottom, new Vector2(0f, 110f), new Vector2(400f, 120f), Palette.HudButton, "Close", 54, Color.white, buttons);
+
+            var view = canvas.gameObject.AddComponent<ShopView>();
+            Wire(view, ("events", c.Events), ("progression", progression), ("panel", panel.gameObject), ("openButton", buttons[0]),
+                ("closeButton", close.Button), ("coinsText", coins), ("buyColor", Palette.HudAccent));
+            var so = new SerializedObject(view);
+            var array = so.FindProperty("rows");
+            array.arraySize = rows.Length;
+            for (int i = 0; i < rows.Length; i++)
+            {
+                var e = array.GetArrayElementAtIndex(i);
+                e.FindPropertyRelative("Kind").enumValueIndex = (int)rows[i].Kind;
+                e.FindPropertyRelative("Level").objectReferenceValue = rows[i].Level;
+                e.FindPropertyRelative("Price").objectReferenceValue = rows[i].Price;
+                e.FindPropertyRelative("Buy").objectReferenceValue = rows[i].Buy;
+                e.FindPropertyRelative("BuyImage").objectReferenceValue = rows[i].BuyImage;
+            }
+            so.ApplyModifiedPropertiesWithoutUndo();
+            panel.gameObject.SetActive(false);
+        }
+
+        /// <summary>"Second chance?": revive button with a draining countdown, and a way to decline.</summary>
+        static (ScreenButton Revive, ScreenButton Decline) BuildReviveOffer(Content c, RectTransform root, RewardedAds ads,
+            System.Collections.Generic.List<ScreenButton> buttons)
+        {
+            var canvas = SubCanvas("ReviveCanvas", root);
+            var panel = Rect("Revive", canvas, Vector2.zero, Vector2.one, Half, Vector2.zero, Vector2.zero);
+            Img(panel, null, new Color(Palette.HudText.r, Palette.HudText.g, Palette.HudText.b, 0.55f));
+            var card = Rect("Card", panel, Half, Half, Half, Vector2.zero, new Vector2(900f, 760f));
+            Img(card, c.Circle, new Color(1f, 0.96f, 0.92f, 0.98f)).type = Image.Type.Sliced;
+            Txt(Rect("Title", card, Top, Top, Top, new Vector2(0f, -80f), new Vector2(820f, 120f)), "Second chance?", 84, Palette.HudText);
+            Txt(Rect("Subtitle", card, Top, Top, Top, new Vector2(0f, -180f), new Vector2(820f, 70f)), "Keep this run going behind a golden shield", 36,
+                Palette.HudText).fontStyle = FontStyle.Normal;
+            var gold = Palette.Hex("F2B632");
+            var revive = Pill(c, card, "ReviveButton", Half, new Vector2(0f, -10f), new Vector2(700f, 180f), gold, "Watch ad: Revive", 58,
+                Color.white, buttons);
+            revive.Label.gameObject.AddComponent<Shadow>().effectColor = new Color(0.45f, 0.25f, 0f, 0.6f);
+            var barTrack = Rect("Countdown", card, Half, Half, Half, new Vector2(0f, -150f), new Vector2(700f, 26f));
+            Img(barTrack, c.Circle, new Color(Palette.HudText.r, Palette.HudText.g, Palette.HudText.b, 0.25f)).type = Image.Type.Sliced;
+            var fill = Rect("Fill", barTrack, Vector2.zero, Vector2.one, new Vector2(0f, 0.5f), Vector2.zero, Vector2.zero);
+            Img(fill, c.Circle, gold).type = Image.Type.Sliced;
+            var bottom = new Vector2(0.5f, 0f);
+            var decline = Pill(c, card, "NoThanks", bottom, new Vector2(0f, 90f), new Vector2(420f, 110f), new Color(1f, 1f, 1f, 0f), "No thanks",
+                46, Palette.HudText, buttons);
+            Wire(canvas.gameObject.AddComponent<ReviveOfferView>(), ("events", c.Events), ("meta", c.Meta), ("ads", ads),
+                ("panel", panel.gameObject), ("countdownFill", fill), ("reviveButton", revive.Button.transform), ("reviveLabel", revive.Label));
+            panel.gameObject.SetActive(false);
+            return (revive.Button, decline.Button);
         }
 
         /// <summary>A label and a pill bar whose fill (pivot left) is scaled by the share left.</summary>

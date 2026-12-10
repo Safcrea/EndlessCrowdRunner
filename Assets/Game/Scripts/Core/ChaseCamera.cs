@@ -11,7 +11,8 @@ namespace EndlessCrowd
         [SerializeField] RunEvents events;
         public float Height = 5.7f;
         public float Distance = 18.5f;
-        public float Pitch = 17f;
+        [Tooltip("Looking further down lifts the action up the screen, leaving the bottom clear for the thumb.")]
+        public float Pitch = 23f;
         public float BaseFov = 66f;
         public float FollowX = 0.10f;
         [Tooltip("Extra field of view while speed-boosting (degrees).")]

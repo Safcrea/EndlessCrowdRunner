@@ -7,6 +7,7 @@ namespace EndlessCrowd
     /// Speed boost (70-90 m): the coin outruns and smashes through props while the pack, with no catch-up boost and
     /// no respawns, falls behind; when it ends, stragglers respawn just off-screen and the chase is back on.
     /// Magnet (60 m): gold coins near the coin fly into it.
+    /// Shop upgrades add metres to both. The revive's golden shield is a speed boost too.
     /// </summary>
     public sealed class PowerupController : MonoBehaviour
     {
@@ -16,8 +17,9 @@ namespace EndlessCrowd
         [SerializeField] ChaserPack pack;
         [SerializeField] CollectibleField field;
         [SerializeField] ChaseCamera cameraRig;
+        [SerializeField] Progression progression;
 
-        float distance, boostStart = -1f, boostLength, magnetStart = -1f, sentBoost = -1f, sentMagnet = -1f;
+        float distance, boostStart = -1f, boostLength, magnetStart = -1f, magnetLength, sentBoost = -1f, sentMagnet = -1f;
 
         public bool Boosting => boostStart >= 0f;
 
@@ -47,7 +49,7 @@ namespace EndlessCrowd
             }
             if (magnetStart >= 0f)
             {
-                float left = 1f - (distance - magnetStart) / Mathf.Max(1f, tuning.MagnetDistance);
+                float left = 1f - (distance - magnetStart) / Mathf.Max(1f, magnetLength);
                 if (left <= 0f) EndMagnet();
                 else Send(CollectibleKind.Magnet, left, ref sentMagnet);
             }
@@ -68,12 +70,20 @@ namespace EndlessCrowd
         void StartBoost()
         {
             // A second bolt while boosting restarts the distance.
+            BeginBoost(ChaseTuning.Sample(tuning.BoostDistance, Random.value) + progression.BonusMeters(UpgradeKind.SpeedBoost));
+            events.RaisePopup("Speed boost!");
+        }
+
+        /// <summary>The revive's golden shield: a speed boost of the given length (no pick-up, no popup).</summary>
+        public void StartShield(float meters) => BeginBoost(meters);
+
+        void BeginBoost(float meters)
+        {
             boostStart = distance;
-            boostLength = ChaseTuning.Sample(tuning.BoostDistance, Random.value);
+            boostLength = meters;
             coin.SetBoost(tuning.BoostSpeedMultiplier, tuning.BoostSmashesProps);
             pack.SetSuspended(true);
             cameraRig.SetBoost(true);
-            events.RaisePopup("Speed boost!");
             sentBoost = -1f;
             Send(CollectibleKind.SpeedBoost, 1f, ref sentBoost);
         }
@@ -91,6 +101,7 @@ namespace EndlessCrowd
         void StartMagnet()
         {
             magnetStart = distance;
+            magnetLength = tuning.MagnetDistance + progression.BonusMeters(UpgradeKind.Magnet);
             field.SetMagnet(true);
             events.RaisePopup("Magnet!");
             sentMagnet = -1f;

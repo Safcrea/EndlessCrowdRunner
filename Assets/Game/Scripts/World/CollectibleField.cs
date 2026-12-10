@@ -49,6 +49,18 @@ namespace EndlessCrowd
             }
         }
 
+        void OnEnable() => events.TripScored += OnTripScored;
+
+        void OnDisable() => events.TripScored -= OnTripScored;
+
+        /// <summary>Trip-chain bonus coins count as this run's coins.</summary>
+        void OnTripScored(Vector3 position, int chain, int bonus)
+        {
+            if (bonus <= 0) return;
+            RunCoins += bonus;
+            events.RaiseCoinsChanged(RunCoins);
+        }
+
         public void ResetRun()
         {
             RunCoins = 0;
@@ -142,8 +154,8 @@ namespace EndlessCrowd
             if (item.Kind == CollectibleKind.GoldCoin)
             {
                 RunCoins++;
+                events.RaiseSparkle(position); // first, so the HUD knows this coin is flying in before the count changes
                 events.RaiseCoinsChanged(RunCoins);
-                events.RaiseSparkle(position);
             }
             else
             {

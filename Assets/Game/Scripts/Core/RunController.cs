@@ -3,8 +3,9 @@ using UnityEngine;
 namespace EndlessCrowd
 {
     /// <summary>
-    /// Owns the flow of a run (Ready, Running, Catching, Over), pause and time scale, and the frame order of the
-    /// chase systems. Restarting resets every system in place; the scene is never reloaded.
+    /// Owns the flow of a run (Ready, Running, Catching, Offer, Over), pause and time scale, and the frame order of
+    /// the chase systems. Once per run a catch can be undone with a rewarded ad (the Offer state). Restarting resets
+    /// every system in place; the scene is never reloaded.
     /// </summary>
     [DefaultExecutionOrder(50)]
     public sealed class RunController : MonoBehaviour
@@ -23,13 +24,17 @@ namespace EndlessCrowd
         [SerializeField] BestMarker bestMarker;
         [SerializeField] CollectibleField collectibles;
         [SerializeField] PowerupController powerups;
+        [SerializeField] Progression progression;
+        [SerializeField] RewardedAds ads;
+        [SerializeField] ScreenButton reviveButton;
+        [SerializeField] ScreenButton declineButton;
         [Tooltip("0 = a new random course every run.")]
         [SerializeField] int fixedSeed;
 
         readonly BestScoreStore bestStore = new();
-        readonly CoinWallet wallet = new();
-        float startZ, distance, activeTime, stateTimer, hitStop;
+        float startZ, distance, activeTime, stateTimer, hitStop, hitStopLength, hitStopScale;
         int shownMeters, bestAtStart;
+        bool revived;
 
         public GameState State { get; private set; } = GameState.Ready;
         public bool Paused { get; private set; }
@@ -41,6 +46,9 @@ namespace EndlessCrowd
             input.Tapped += OnTapped;
             input.PauseRequested += TogglePause;
             events.PowerupCollected += OnPowerupCollected;
+            events.TripScored += OnTripScored;
+            reviveButton.Clicked += OnReviveClicked;
+            declineButton.Clicked += Conclude;
         }
 
         void OnDisable()
@@ -48,6 +56,9 @@ namespace EndlessCrowd
             input.Tapped -= OnTapped;
             input.PauseRequested -= TogglePause;
             events.PowerupCollected -= OnPowerupCollected;
+            events.TripScored -= OnTripScored;
+            reviveButton.Clicked -= OnReviveClicked;
+            declineButton.Clicked -= Conclude;
         }
 
         void Start() => PrepareRun();
@@ -60,6 +71,7 @@ namespace EndlessCrowd
             int seed = fixedSeed != 0 ? fixedSeed : Random.Range(1, 99999);
             distance = activeTime = stateTimer = startZ = 0f;
             shownMeters = 0;
+            revived = false;
             bestAtStart = bestStore.Best;
 
             powerups.ResetRun();
@@ -101,12 +113,14 @@ namespace EndlessCrowd
             {
                 // Ease out of the hit-stop on real time.
                 hitStop -= Time.unscaledDeltaTime;
-                float k = Mathf.Clamp01(1f - hitStop / Mathf.Max(0.01f, tuning.PowerupHitStop));
-                SetTimeScale(hitStop > 0f ? Mathf.Lerp(tuning.PowerupHitStopScale, 1f, k * k * k) : 1f);
+                float k = Mathf.Clamp01(1f - hitStop / Mathf.Max(0.01f, hitStopLength));
+                SetTimeScale(hitStop > 0f ? Mathf.Lerp(hitStopScale, 1f, k * k * k) : 1f);
             }
-            if (State != GameState.Catching && State != GameState.Over) return;
-            stateTimer += Time.unscaledDeltaTime;
+            if (State == GameState.Running) return;
+            // The offer's countdown waits while the ad plays.
+            if (State != GameState.Offer || !ads.Showing) stateTimer += Time.unscaledDeltaTime;
             if (State == GameState.Catching && stateTimer >= tuning.CatchSlowSeconds) Finish();
+            else if (State == GameState.Offer && stateTimer >= progression.Meta.ReviveOfferSeconds) Conclude();
         }
 
         void LateUpdate()
@@ -136,9 +150,22 @@ namespace EndlessCrowd
         /// <summary>A power-up grab freezes the action for a beat: the "got it!" moment.</summary>
         void OnPowerupCollected(CollectibleKind kind, Vector3 position)
         {
-            if (State != GameState.Running || Paused || tuning.PowerupHitStop <= 0f) return;
-            hitStop = tuning.PowerupHitStop;
-            SetTimeScale(tuning.PowerupHitStopScale);
+            HitStop(tuning.PowerupHitStop, tuning.PowerupHitStopScale);
+        }
+
+        /// <summary>A big trip chain gets the same freeze-frame beat, a little softer.</summary>
+        void OnTripScored(Vector3 position, int chain, int bonus)
+        {
+            var meta = progression.Meta;
+            if (chain >= meta.TripChainSlowMoFrom) HitStop(meta.TripChainHitStop, meta.TripChainHitStopScale);
+        }
+
+        void HitStop(float seconds, float scale)
+        {
+            if (State != GameState.Running || Paused || seconds <= 0f) return;
+            hitStop = hitStopLength = seconds;
+            hitStopScale = scale;
+            SetTimeScale(scale);
         }
 
         void BeginCatch(Vector3 coinPosition)
@@ -155,17 +182,57 @@ namespace EndlessCrowd
             SetState(GameState.Catching);
         }
 
+        /// <summary>End of the catch slow-motion: offer the revive if this run still has one, else the result.</summary>
         void Finish()
         {
             stateTimer = 0f;
             SetTimeScale(1f);
             cameraRig.FocusCatch(false);
             pack.StopAllButCatcher();
+            if (!revived && distance >= progression.Meta.ReviveMinMeters) SetState(GameState.Offer);
+            else Conclude();
+        }
+
+        void OnReviveClicked()
+        {
+            if (State != GameState.Offer || ads.Showing) return;
+            ads.Show(OnAdDone);
+        }
+
+        void OnAdDone(bool rewarded)
+        {
+            if (State != GameState.Offer) return;
+            if (rewarded) Revive();
+            else Conclude();
+        }
+
+        /// <summary>
+        /// Second chance: the pack is thrown back off-screen and the coin rolls on behind a golden shield
+        /// (a short speed boost: smashes props, no dives) before the chase resumes.
+        /// </summary>
+        void Revive()
+        {
+            revived = true;
+            stateTimer = 0f;
+            pack.Scatter();
+            input.SteeringEnabled = true;
+            coin.Paused = false;
+            feedback.OnRunStarted();
+            SetState(GameState.Running);
+            powerups.StartShield(progression.Meta.ReviveShieldMeters);
+            events.RaiseRevived();
+        }
+
+        /// <summary>The run is over for good: bank it and show the result card.</summary>
+        void Conclude()
+        {
+            if (State != GameState.Offer && State != GameState.Catching) return;
+            stateTimer = 0f;
             int best = bestStore.Submit(Mathf.FloorToInt(distance));
-            int coinTotal = wallet.Deposit(collectibles.RunCoins);
+            var summary = feedback.Summarize(distance, best, pressure.Metrics.SecondsSinceImpact, collectibles.RunCoins, 0);
+            progression.BankRun(summary);
             SetState(GameState.Over);
-            events.RaiseRunFinished(feedback.Summarize(distance, best, pressure.Metrics.SecondsSinceImpact,
-                collectibles.RunCoins, coinTotal));
+            events.RaiseRunFinished(summary.WithCoins(collectibles.RunCoins, progression.Coins));
         }
 
         void TogglePause()

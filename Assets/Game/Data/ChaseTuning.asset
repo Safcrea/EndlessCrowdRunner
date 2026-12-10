@@ -45,12 +45,15 @@ MonoBehaviour:
   ObstacleLookAhead: 6
   TripGroundTime: {x: 2, y: 3}
   GetUpSeconds: 0.6
+  EaseUntil: 500
+  EasyStartChasers: 4
+  EasyDiveWindup: 0.4
   StartChasers: 6
   MetersPerExtraChaser: 100
   MaxChasers: 12
   StartBehind: {x: 3, y: 4}
   StartWait: 1
-  NoDiveSeconds: 3
+  NoDiveSeconds: 5
   DiveRangeBehind: 3
   DiveRangeSide: 2.2
   DiveWindup: 0.2

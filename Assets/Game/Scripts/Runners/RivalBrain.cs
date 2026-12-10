@@ -30,6 +30,8 @@ namespace EndlessCrowd
 
         /// <summary>Raised when this chaser commits to a dive (the catch window opens).</summary>
         public event Action<RivalBrain> Dived;
+        /// <summary>Raised when this chaser starts its dive crouch (the player's warning).</summary>
+        public event Action<RivalBrain> WindingUp;
 
         public RivalType Type { get; private set; }
         public Runner Runner => runner;
@@ -110,7 +112,7 @@ namespace EndlessCrowd
             if (windup >= 0f)
             {
                 windup += dt;
-                if (windup >= tuning.DiveWindup) Launch();
+                if (windup >= tuning.DiveWindupAt(pack.Distance)) Launch();
                 return;
             }
             if (cooldown > 0f || !pack.DivesAllowed || !runner.Grounded || runner.Recovering) return;
@@ -121,6 +123,7 @@ namespace EndlessCrowd
             {
                 windup = 0f;
                 runner.Windup = true;
+                WindingUp?.Invoke(this);
             }
         }
 

@@ -3,20 +3,19 @@ using UnityEngine;
 
 namespace EndlessCrowd
 {
-    public enum GameState { Ready, Running, Catching, Over }
+    /// <summary>Offer: caught, and the one revive per run is on offer before the result card.</summary>
+    public enum GameState { Ready, Running, Catching, Offer, Over }
 
     /// <summary>What the result card shows. Built once, when a run ends.</summary>
     public readonly struct RunSummary
     {
-        public readonly int Meters, Best, Chasers, Escapes, Dodges, Coins, CoinTotal;
+        public readonly int Meters, Best, Chasers, Escapes, Dodges, Coins, CoinTotal, Trips, BestChain, Powerups;
         public readonly bool NewBest;
         public readonly string Cause;
 
         public RunSummary(int meters, int best, int chasers, bool newBest, string cause, int escapes, int dodges,
-            int coins = 0, int coinTotal = 0)
+            int trips, int bestChain, int powerups, int coins = 0, int coinTotal = 0)
         {
-            Coins = coins;
-            CoinTotal = coinTotal;
             Meters = meters;
             Best = best;
             Chasers = chasers;
@@ -24,7 +23,15 @@ namespace EndlessCrowd
             Cause = cause;
             Escapes = escapes;
             Dodges = dodges;
+            Trips = trips;
+            BestChain = bestChain;
+            Powerups = powerups;
+            Coins = coins;
+            CoinTotal = coinTotal;
         }
+
+        public RunSummary WithCoins(int coins, int coinTotal) =>
+            new(Meters, Best, Chasers, NewBest, Cause, Escapes, Dodges, Trips, BestChain, Powerups, coins, coinTotal);
     }
 
     /// <summary>
@@ -61,6 +68,16 @@ namespace EndlessCrowd
         public event Action<CollectibleKind, Vector3> PowerupCollected;
         /// <summary>The run passed a milestone (every 200 m by default): metres reached.</summary>
         public event Action<int> MilestoneReached;
+        /// <summary>A chaser near the coin tripped: where, the chain length (1 = single) and the bonus coins earned.</summary>
+        public event Action<Vector3, int, int> TripScored;
+        /// <summary>A dive missed.</summary>
+        public event Action Dodged;
+        /// <summary>A chaser started its dive crouch (the warning): where.</summary>
+        public event Action<Vector3> DiveWarned;
+        /// <summary>The revive was used: the run goes on behind a golden shield.</summary>
+        public event Action Revived;
+        /// <summary>The result card counted one step of the run's coins: progress 0..1, and true on the final step.</summary>
+        public event Action<float, bool> CoinTallied;
 
         public void RaiseStateChanged(GameState state) => StateChanged?.Invoke(state);
         public void RaisePauseChanged(bool paused) => PauseChanged?.Invoke(paused);
@@ -77,5 +94,10 @@ namespace EndlessCrowd
         public void RaisePowerupChanged(CollectibleKind kind, bool active, float left) => PowerupChanged?.Invoke(kind, active, left);
         public void RaisePowerupCollected(CollectibleKind kind, Vector3 position) => PowerupCollected?.Invoke(kind, position);
         public void RaiseMilestone(int meters) => MilestoneReached?.Invoke(meters);
+        public void RaiseTripScored(Vector3 position, int chain, int bonus) => TripScored?.Invoke(position, chain, bonus);
+        public void RaiseDodged() => Dodged?.Invoke();
+        public void RaiseDiveWarned(Vector3 position) => DiveWarned?.Invoke(position);
+        public void RaiseRevived() => Revived?.Invoke();
+        public void RaiseCoinTallied(float progress, bool done) => CoinTallied?.Invoke(progress, done);
     }
 }

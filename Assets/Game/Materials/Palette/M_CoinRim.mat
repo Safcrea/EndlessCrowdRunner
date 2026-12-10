@@ -12,7 +12,7 @@ Material:
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords:
-  - _SPECULAR_COLOR
+  - _EMISSION
   m_InvalidKeywords: []
   m_LightmapFlags: 0
   m_EnableInstancingVariants: 0
@@ -84,9 +84,9 @@ Material:
     - _XRMotionVectorsPass: 1
     - _ZWrite: 1
     m_Colors:
-    - _BaseColor: {r: 0.91372549, g: 0.56470588, b: 0.19607843, a: 1}
-    - _Color: {r: 0.91372549, g: 0.56470588, b: 0.19607843, a: 1}
-    - _EmissionColor: {r: 0.41117647, g: 0.25411765, b: 0.08823529, a: 0.45}
+    - _BaseColor: {r: 0.9137255, g: 0.5647059, b: 0.19607843, a: 1}
+    - _Color: {r: 0.9137255, g: 0.5647059, b: 0.19607839, a: 1}
+    - _EmissionColor: {r: 0.41117647, g: 0.25411764, b: 0.0882353, a: 0.45}
     - _SpecColor: {r: 0.5, g: 0.5, b: 0.5, a: 0}
   m_BuildTextureStacks: []
   m_AllowLocking: 1

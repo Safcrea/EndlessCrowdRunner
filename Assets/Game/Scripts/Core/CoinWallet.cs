@@ -2,17 +2,14 @@ using UnityEngine;
 
 namespace EndlessCrowd
 {
-    /// <summary>
-    /// The player's saved gold coins, spent later in the shop on other rolling objects (cheese slice and so on).
-    /// Saved once per run, not per coin.
-    /// </summary>
+    /// <summary>The player's saved gold coins, spent in the shop. Saved once per run or purchase, not per coin.</summary>
     public sealed class CoinWallet
     {
         const string Key = "EndlessCrowd.GoldCoins";
 
         public int Total => PlayerPrefs.GetInt(Key);
 
-        /// <summary>Adds a run's coins and returns the new total.</summary>
+        /// <summary>Adds coins and returns the new total.</summary>
         public int Deposit(int coins)
         {
             int total = Total + Mathf.Max(0, coins);
@@ -20,6 +17,15 @@ namespace EndlessCrowd
             PlayerPrefs.SetInt(Key, total);
             PlayerPrefs.Save();
             return total;
+        }
+
+        public bool TrySpend(int coins)
+        {
+            int total = Total;
+            if (coins < 0 || total < coins) return false;
+            PlayerPrefs.SetInt(Key, total - coins);
+            PlayerPrefs.Save();
+            return true;
         }
     }
 }

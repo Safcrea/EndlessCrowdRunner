@@ -45,6 +45,7 @@ Shader "EndlessCrowd/GradientSky"
             half4 _EC_SkySun;
             float4 _EC_SkySunDir;
             float _EC_SkyBlend;
+            float _EC_SkyGlow; // scales the sun/moon glow (1 = the material's own glow)
 
             struct Attributes { float4 positionOS : POSITION; };
             struct Varyings { float4 positionCS : SV_POSITION; float3 dir : TEXCOORD0; };
@@ -73,7 +74,7 @@ Shader "EndlessCrowd/GradientSky"
 
                 float3 s = normalize(sunDir);
                 float ang = acos(clamp(dot(d, s), -1.0, 1.0));
-                float glow = pow(saturate(1.0 - ang / 0.8), 3.0) * _SunGlow;
+                float glow = pow(saturate(1.0 - ang / 0.8), 3.0) * _SunGlow * lerp(1.0, _EC_SkyGlow, _EC_SkyBlend);
                 float disc = 1.0 - smoothstep(_SunSize - 0.004, _SunSize, ang);
                 col = lerp(col, sun, saturate(glow));
                 col = lerp(col, sun, disc);

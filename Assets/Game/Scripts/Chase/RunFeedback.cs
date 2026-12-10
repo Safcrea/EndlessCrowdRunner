@@ -4,23 +4,22 @@ namespace EndlessCrowd
 {
     /// <summary>
     /// Turns the chase into things the player feels: danger glow, escapes, close calls, dodges, trips,
-    /// passing the best distance, and the "why" on the result card. Presentation only: it raises events on
-    /// <see cref="RunEvents"/> and never feeds back into the chase.
+    /// passing the best distance, and the "why" on the result card. It raises events on <see cref="RunEvents"/>
+    /// (trip chains earn bonus coins through them) and never feeds back into the chase.
     /// </summary>
     public sealed class RunFeedback : MonoBehaviour
     {
         const float TripReportGap = 18f;
         const float DangerEpsilon = 0.004f;
-        static readonly string[] TripChains =
-            { "Trip!", "Trip!", "Trip x2!", "Trip x3!", "Trip x4!", "Trip x5!", "Trip x6!", "Trip x7!", "Trip x8!", "Trip x9!" };
 
         [SerializeField] ChaseTuning tuning;
         [SerializeField] RunEvents events;
         [SerializeField] RollingCoin coin;
         [SerializeField] ChaserPack pack;
+        [SerializeField] MetaTuning meta;
 
         float activeTime, closestThisSpell, calmSince, lastEscape, lastTrip, lastDodge, throttleTrend, sentDanger;
-        int bestAtStart, closeCalls, escapes, dodges, trips, tripChain;
+        int bestAtStart, closeCalls, escapes, dodges, trips, tripChain, bestChain, powerups;
         bool passedBest, sentCritical, running;
 
         public bool PassedBest => passedBest;
@@ -29,12 +28,14 @@ namespace EndlessCrowd
         {
             pack.ChaserTumbled += OnChaserTumbled;
             pack.Dodged += OnDodged;
+            events.PowerupCollected += OnPowerupCollected;
         }
 
         void OnDisable()
         {
             pack.ChaserTumbled -= OnChaserTumbled;
             pack.Dodged -= OnDodged;
+            events.PowerupCollected -= OnPowerupCollected;
         }
 
         public void ResetRun(int best)
@@ -44,7 +45,7 @@ namespace EndlessCrowd
             closestThisSpell = float.PositiveInfinity;
             calmSince = -1f;
             lastEscape = lastTrip = lastDodge = -10f;
-            closeCalls = escapes = dodges = trips = tripChain = 0;
+            closeCalls = escapes = dodges = trips = tripChain = bestChain = powerups = 0;
             passedBest = running = false;
             SendDanger(0f, false, force: true);
             events.RaiseBestChanged(bestAtStart, false);
@@ -119,7 +120,7 @@ namespace EndlessCrowd
             SendDanger(0f, false, force: true);
             bool newBest = passedBest || (bestAtStart == 0 && distance >= 25f);
             return new RunSummary(Mathf.FloorToInt(distance), best, pack.ActiveCount, newBest,
-                CatchCause(secondsSinceImpact), escapes, dodges, coins, coinTotal);
+                CatchCause(secondsSinceImpact), escapes, dodges, trips, bestChain, powerups, coins, coinTotal);
         }
 
         string CatchCause(float sinceHit)
@@ -150,13 +151,23 @@ namespace EndlessCrowd
             if (gap < 0f || gap > TripReportGap) return;
             trips++;
             tripChain = activeTime - lastTrip < 2f ? tripChain + 1 : 1;
+            bestChain = Mathf.Max(bestChain, tripChain);
             lastTrip = activeTime;
-            events.RaisePopup(TripChains[Mathf.Min(tripChain, TripChains.Length - 1)]);
+            // Leading several into the props is the best moment in the game: each extra chaser in a chain pays.
+            int bonus = (tripChain - 1) * meta.TripChainBonusPerExtra;
+            events.RaisePopup(tripChain < 2 ? "Trip!" : $"Trip x{tripChain}!  +{bonus}");
+            events.RaiseTripScored(runner.transform.position, tripChain, bonus);
+        }
+
+        void OnPowerupCollected(CollectibleKind kind, Vector3 position)
+        {
+            if (running) powerups++;
         }
 
         void OnDodged()
         {
             dodges++;
+            events.RaiseDodged();
             if (activeTime - lastDodge <= 1.2f) return;
             events.RaisePopup("Dodged!");
             lastDodge = activeTime;

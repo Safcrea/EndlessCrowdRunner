@@ -50,7 +50,9 @@ namespace EndlessCrowd.EditorTools
             public Mesh Cube, Puff, Petal, Strip, Post, Flag, HayCollider, Beam, AuraRing;
             public Material BeaconBoost, BeaconMagnet, AuraMagnet, SpeedLines, CoinFlash, CoinOutline;
             public ChaseTuning Tuning;
+            public MetaTuning Meta;
             public RunEvents Events;
+            public readonly Dictionary<string, AudioClip> Sfx = new();
             public TerrainHeightField Terrain;
             public VolumeProfile PostFx;
             public LightingSettings Lighting;
@@ -109,6 +111,7 @@ namespace EndlessCrowd.EditorTools
             BuildMaterials(c, log);
             BuildMeshes(c);
             BuildData(c, log);
+            BuildAudio(c, log);
             BuildUiSprites(c);
             BuildPrefabs(c, log);
             BuildScene(c, log);
@@ -625,10 +628,11 @@ namespace EndlessCrowd.EditorTools
         {
             c.Tuning = LoadOrCreate<ChaseTuning>(DataDir + "/ChaseTuning.asset");
             c.Events = LoadOrCreate<RunEvents>(DataDir + "/RunEvents.asset");
+            c.Meta = LoadOrCreate<MetaTuning>(DataDir + "/MetaTuning.asset");
             c.Terrain = LoadOrCreate<TerrainHeightField>(DataDir + "/TerrainHeightField.asset");
             BakeTerrain(c);
             EditorUtility.SetDirty(c.Terrain);
-            log.AppendLine("Data: ChaseTuning, RunEvents, TerrainHeightField (12 tiles baked)");
+            log.AppendLine("Data: ChaseTuning, MetaTuning, RunEvents, TerrainHeightField (12 tiles baked)");
 
             // Post-processing profile: no tonemapper (it greys out the pastel palette), a light grade instead.
             string fxPath = DataDir + "/PostFX.asset";

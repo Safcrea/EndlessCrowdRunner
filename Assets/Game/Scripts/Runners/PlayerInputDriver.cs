@@ -13,8 +13,10 @@ namespace EndlessCrowd
         [SerializeField] RollingCoin coin;
         [Tooltip("Presses inside this rect toggle pause instead of starting the stick.")]
         [SerializeField] RectTransform pauseButton;
-        [Tooltip("Stick radius in pixels on a 1080-wide screen.")]
-        [SerializeField] float stickRadius = 150f;
+        [Tooltip("Menu buttons (shop, revive...). A press on a visible one goes to it and starts nothing else.")]
+        [SerializeField] ScreenButton[] buttons = new ScreenButton[0];
+        [Tooltip("Drag distance for full steering, in pixels on a 1080-wide screen. Short, so the thumb barely moves.")]
+        [SerializeField] float stickRadius = 100f;
 
         bool pressing, stickShown;
         Vector2 origin, shownKnob;
@@ -22,6 +24,8 @@ namespace EndlessCrowd
         /// <summary>A press that starts or restarts a run (screen press or Space).</summary>
         public event Action Tapped;
         public event Action PauseRequested;
+        /// <summary>A menu button took a press.</summary>
+        public event Action ButtonPressed;
         /// <summary>(visible, ring centre, knob centre) in screen pixels; raised only on change.</summary>
         public event Action<bool, Vector2, Vector2> StickChanged;
 
@@ -40,6 +44,7 @@ namespace EndlessCrowd
                 if (pointer.press.wasPressedThisFrame)
                 {
                     if (RectTransformUtility.RectangleContainsScreenPoint(pauseButton, position, null)) PauseRequested?.Invoke();
+                    else if (PressButton(position)) { }
                     else if (!Paused)
                     {
                         pressing = true;
@@ -76,6 +81,20 @@ namespace EndlessCrowd
 
             if (tapped) Tapped?.Invoke();
             coin.Steering = SteeringEnabled && !Paused ? steer : Vector2.zero;
+        }
+
+        bool PressButton(Vector2 position)
+        {
+            // Last first: later buttons are drawn on top.
+            for (int i = buttons.Length - 1; i >= 0; i--)
+            {
+                var button = buttons[i];
+                if (!button.Visible || !button.Contains(position)) continue;
+                button.Press();
+                ButtonPressed?.Invoke();
+                return true;
+            }
+            return false;
         }
 
         void OnDisable()

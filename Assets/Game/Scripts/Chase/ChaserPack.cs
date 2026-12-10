@@ -12,6 +12,7 @@ namespace EndlessCrowd
     public sealed class ChaserPack : MonoBehaviour
     {
         [SerializeField] ChaseTuning tuning;
+        [SerializeField] RunEvents events;
         [SerializeField] RollingCoin coin;
         [SerializeField] ColliderLookup lookup;
         [Tooltip("Scene chasers, inactive until needed. Index i of each array is the same chaser.")]
@@ -48,6 +49,7 @@ namespace EndlessCrowd
                 lookup.Register(runners[i]);
                 runners[i].Tumbled += OnRunnerTumbled;
                 brains[i].Dived += OnDived;
+                brains[i].WindingUp += OnWindingUp;
             }
         }
 
@@ -56,7 +58,11 @@ namespace EndlessCrowd
             for (int i = 0; i < runners.Length; i++)
             {
                 if (runners[i]) runners[i].Tumbled -= OnRunnerTumbled;
-                if (brains[i]) brains[i].Dived -= OnDived;
+                if (brains[i])
+                {
+                    brains[i].Dived -= OnDived;
+                    brains[i].WindingUp -= OnWindingUp;
+                }
             }
         }
 
@@ -171,6 +177,16 @@ namespace EndlessCrowd
         /// <summary>The catch freezes the chase: no more dives.</summary>
         public void OnCatch() => DivesAllowed = false;
 
+        /// <summary>Revive: every chaser, the catcher too, is put back on its feet off-screen behind the coin.</summary>
+        public void Scatter()
+        {
+            Catcher = null;
+            Array.Clear(diveOpen, 0, diveOpen.Length);
+            DivesAllowed = false;
+            Vector3 coinPosition = coin.transform.position;
+            for (int i = 0; i < ActiveCount; i++) Respawn(i, coinPosition);
+        }
+
         /// <summary>Everyone but the catcher stops where they are for the result screen.</summary>
         public void StopAllButCatcher()
         {
@@ -226,6 +242,11 @@ namespace EndlessCrowd
         {
             for (int i = 0; i < ActiveCount; i++)
                 if (brains[i] == brain) diveOpen[i] = true;
+        }
+
+        void OnWindingUp(RivalBrain brain)
+        {
+            if (DivesAllowed) events.RaiseDiveWarned(brain.Runner.transform.position);
         }
 
         void OnRunnerTumbled(Runner runner) => ChaserTumbled?.Invoke(runner);

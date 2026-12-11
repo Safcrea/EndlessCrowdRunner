@@ -13,6 +13,7 @@ namespace EndlessCrowd
         const string SoundKey = "EndlessCrowd.Sound";
         const string HapticsKey = "EndlessCrowd.Haptics";
         const string UpgradeKey = "EndlessCrowd.Upgrade.";
+        const string CoachKey = "EndlessCrowd.CoachedDodges";
 
         [SerializeField] MetaTuning meta;
 
@@ -26,6 +27,14 @@ namespace EndlessCrowd
         public MissionBoard Missions => missions ??= new MissionBoard(meta);
         public bool SoundOn => PlayerPrefs.GetInt(SoundKey, 1) == 1;
         public bool HapticsOn => PlayerPrefs.GetInt(HapticsKey, 1) == 1;
+        /// <summary>Dives dodged while the dive coach was still teaching (it stops after a few).</summary>
+        public int CoachedDodges => PlayerPrefs.GetInt(CoachKey, 0);
+
+        public void AddCoachedDodge()
+        {
+            PlayerPrefs.SetInt(CoachKey, CoachedDodges + 1);
+            PlayerPrefs.Save();
+        }
 
         public int Level(UpgradeKind kind) => Mathf.Clamp(PlayerPrefs.GetInt(UpgradeKey + kind), 0, meta.MaxUpgradeLevel);
 

@@ -14,7 +14,7 @@ namespace EndlessCrowd
         [SerializeField] Progression progression;
         [SerializeField] PlayerInputDriver input;
         [SerializeField] AudioSource[] voices = new AudioSource[0];
-        [SerializeField] AudioClip coin, powerup, trip, diveWarning, dodge, milestone, caught, revive, button, heartbeat, tick, tally;
+        [SerializeField] AudioClip coin, powerup, trip, diveWarning, dodge, milestone, caught, revive, button, heartbeat, tick, tally, flutter;
         [Tooltip("Danger level at which the heartbeat starts, and the beat interval from there to full danger (s).")]
         [SerializeField] float heartbeatFrom = 0.45f;
         [SerializeField] Vector2 heartbeatInterval = new(0.85f, 0.42f);
@@ -34,6 +34,7 @@ namespace EndlessCrowd
             events.StateChanged += OnStateChanged;
             events.Revived += OnRevived;
             events.CoinTallied += OnCoinTallied;
+            events.BirdsFlushed += OnBirds;
             events.DangerChanged += OnDanger;
             input.ButtonPressed += OnButton;
             progression.Changed += ApplyVolume;
@@ -52,6 +53,7 @@ namespace EndlessCrowd
             events.StateChanged -= OnStateChanged;
             events.Revived -= OnRevived;
             events.CoinTallied -= OnCoinTallied;
+            events.BirdsFlushed -= OnBirds;
             events.DangerChanged -= OnDanger;
             input.ButtonPressed -= OnButton;
             progression.Changed -= ApplyVolume;
@@ -78,6 +80,7 @@ namespace EndlessCrowd
         void OnMilestone(int meters) => Play(milestone, 0.75f, 1f);
         void OnRevived() => Play(revive, 0.9f, 1f);
         void OnButton() => Play(button, 0.6f, 1f);
+        void OnBirds(Vector3 position, Vector3 away) => Play(flutter, 0.45f, Random.Range(0.92f, 1.12f));
 
         // Result-card count: soft ticks climbing in pitch, then a chime when it lands.
         void OnCoinTallied(float progress, bool done)

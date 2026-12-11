@@ -23,6 +23,12 @@ namespace EndlessCrowd
         bool[] diveOpen;
         System.Random random;
         int spawned;
+        float noDiveSeconds;
+
+        // Domino pile-ups waiting to happen: who goes down, when, and whether the player started it.
+        struct Domino { public Runner Runner; public float At; public bool ByPlayer; }
+        readonly Domino[] dominoes = new Domino[24];
+        int dominoCount;
 
         /// <summary>A chaser fell over (prop, pile-up or ground after a dive).</summary>
         public event Action<Runner> ChaserTumbled;
@@ -66,9 +72,15 @@ namespace EndlessCrowd
             }
         }
 
-        /// <summary>Returns every chaser to the pool and lines up the opening pack behind the coin.</summary>
-        public void ResetRun(int seed)
+        /// <summary>
+        /// Returns every chaser to the pool and lines up the opening pack behind the coin. Rookies (best under
+        /// RookieBestBelow) get the pack further back and a longer no-dive opening.
+        /// </summary>
+        public void ResetRun(int seed, bool rookie)
         {
+            dominoCount = 0;
+            noDiveSeconds = rookie ? Mathf.Max(tuning.NoDiveSeconds, tuning.RookieNoDiveSeconds) : tuning.NoDiveSeconds;
+            var behind = rookie ? tuning.RookieStartBehind : tuning.StartBehind;
             for (int i = 0; i < ActiveCount; i++) runners[i].Despawn();
             Array.Clear(diveOpen, 0, diveOpen.Length);
             random = new System.Random(seed);
@@ -84,7 +96,7 @@ namespace EndlessCrowd
             {
                 float row = count == 1 ? 0.5f : i / (float)(count - 1);
                 float x = Mathf.Lerp(-tuning.FanOutWidth, tuning.FanOutWidth, row) + RandomRange(-0.25f, 0.25f);
-                float z = at.z - ChaseTuning.Sample(tuning.StartBehind, (float)random.NextDouble());
+                float z = at.z - ChaseTuning.Sample(behind, (float)random.NextDouble());
                 SpawnAt(new Vector3(x, 0f, z), startRunning: false, speed: 0f);
             }
         }
@@ -96,7 +108,7 @@ namespace EndlessCrowd
         public bool Tick(Vector3 coinPosition, float distance, float activeTime)
         {
             Distance = distance;
-            DivesAllowed = !Suspended && activeTime >= tuning.NoDiveSeconds;
+            DivesAllowed = !Suspended && activeTime >= noDiveSeconds;
 
             // The opening pack waits a moment before it starts running.
             if (activeTime >= tuning.StartWait)
@@ -140,7 +152,53 @@ namespace EndlessCrowd
         public void SetSuspended(bool suspended) => Suspended = suspended;
 
         // Every frame, in every state (also the catch slow-motion and the result screen), after the runners moved.
-        void LateUpdate() => KeepBodiesApart();
+        void LateUpdate()
+        {
+            TopplePending();
+            KeepBodiesApart();
+        }
+
+        /// <summary>
+        /// Domino pile-up: a chaser that trips takes down any running chaser right behind it, a beat later (more for
+        /// further back), and each of those takes down the next. Chasers that just got up are immune.
+        /// </summary>
+        void QueueDominoes(Runner fallen)
+        {
+            Vector3 at = fallen.transform.position;
+            for (int i = 0; i < ActiveCount; i++)
+            {
+                var runner = runners[i];
+                if (runner == fallen || runner.State != RunnerState.Running || runner.JustGotUp) continue;
+                Vector3 delta = at - runner.transform.position; // positive z: this runner is behind the fallen one
+                if (delta.z < 0.15f || delta.z > tuning.DominoReach || Mathf.Abs(delta.x) > tuning.DominoWidth) continue;
+                if (IsQueued(runner) || dominoCount == dominoes.Length) continue;
+                dominoes[dominoCount++] = new Domino
+                {
+                    Runner = runner,
+                    At = Time.time + tuning.DominoDelay * (0.6f + delta.z / Mathf.Max(0.1f, tuning.DominoReach)),
+                    ByPlayer = fallen.TumbleCausedByPlayer,
+                };
+            }
+        }
+
+        bool IsQueued(Runner runner)
+        {
+            for (int i = 0; i < dominoCount; i++)
+                if (dominoes[i].Runner == runner) return true;
+            return false;
+        }
+
+        void TopplePending()
+        {
+            for (int i = dominoCount - 1; i >= 0; i--)
+            {
+                if (Time.time < dominoes[i].At) continue;
+                var domino = dominoes[i];
+                dominoes[i] = dominoes[--dominoCount];
+                // Tumbling raises Tumbled, which may queue the next one in line.
+                if (domino.Runner.State == RunnerState.Running) domino.Runner.Tumble(domino.ByPlayer);
+            }
+        }
 
         /// <summary>
         /// Chasers are solid to each other: any two standing or running bodies closer than two body radii are
@@ -181,6 +239,7 @@ namespace EndlessCrowd
         public void Scatter()
         {
             Catcher = null;
+            dominoCount = 0;
             Array.Clear(diveOpen, 0, diveOpen.Length);
             DivesAllowed = false;
             Vector3 coinPosition = coin.transform.position;
@@ -249,6 +308,10 @@ namespace EndlessCrowd
             if (DivesAllowed) events.RaiseDiveWarned(brain.Runner.transform.position);
         }
 
-        void OnRunnerTumbled(Runner runner) => ChaserTumbled?.Invoke(runner);
+        void OnRunnerTumbled(Runner runner)
+        {
+            QueueDominoes(runner);
+            ChaserTumbled?.Invoke(runner);
+        }
     }
 }

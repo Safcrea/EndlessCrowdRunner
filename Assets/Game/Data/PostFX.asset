@@ -1,6 +1,6 @@
 %YAML 1.1
 %TAG !u! tag:unity3d.com,2011:
---- !u!114 &-4721059753543682600
+--- !u!114 &-4015602665607301283
 MonoBehaviour:
   m_ObjectHideFlags: 3
   m_CorrespondingSourceObject: {fileID: 0}
@@ -28,7 +28,7 @@ MonoBehaviour:
   rounded:
     m_OverrideState: 1
     m_Value: 0
---- !u!114 &-1043322368422672866
+--- !u!114 &-3502477753147212961
 MonoBehaviour:
   m_ObjectHideFlags: 3
   m_CorrespondingSourceObject: {fileID: 0}
@@ -91,10 +91,10 @@ MonoBehaviour:
   m_Name: PostFX
   m_EditorClassIdentifier: Unity.RenderPipelines.Core.Runtime::UnityEngine.Rendering.VolumeProfile
   components:
-  - {fileID: -1043322368422672866}
-  - {fileID: 3546211574354129490}
-  - {fileID: -4721059753543682600}
---- !u!114 &3546211574354129490
+  - {fileID: -3502477753147212961}
+  - {fileID: 1029079570769657709}
+  - {fileID: -4015602665607301283}
+--- !u!114 &1029079570769657709
 MonoBehaviour:
   m_ObjectHideFlags: 3
   m_CorrespondingSourceObject: {fileID: 0}

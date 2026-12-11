@@ -12,6 +12,8 @@ namespace EndlessCrowd
         [SerializeField] ColliderLookup lookup;
         [SerializeField] RollingCoin coin;
         [SerializeField] RunEvents events;
+        [Tooltip("Bends the flower bushes and flushes birds from them.")]
+        [SerializeField] BushLife bushLife;
         [Tooltip("One pool per prop prefab. Several prefabs of one kind are variants (the boulders).")]
         [SerializeField] PrefabPool<Obstacle>[] pools = new PrefabPool<Obstacle>[0];
 
@@ -69,13 +71,18 @@ namespace EndlessCrowd
             var slope = Quaternion.FromToRotation(Vector3.up, terrain.Normal(prop.X, prop.Z));
             var position = new Vector3(prop.X, terrain.Height(prop.X, prop.Z) - 0.025f, prop.Z);
             obstacle.Place(position, slope * Quaternion.Euler(0f, prop.Yaw, 0f), prop.Scale);
+            if (obstacle.Soft) bushLife.Add(obstacle);
             chunk.Props.Add(obstacle);
         }
 
         public void ReleaseAll(TrackChunk chunk)
         {
             var props = chunk.Props;
-            for (int i = 0; i < props.Count; i++) pools[props[i].PoolIndex].Release(props[i]);
+            for (int i = 0; i < props.Count; i++)
+            {
+                if (props[i].Soft) bushLife.Remove(props[i]);
+                pools[props[i].PoolIndex].Release(props[i]);
+            }
             props.Clear();
         }
     }

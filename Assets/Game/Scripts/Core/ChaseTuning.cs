@@ -79,6 +79,29 @@ namespace EndlessCrowd
         [Tooltip("Dive crouch (the warning) at 0 m, shrinking to DiveWindup by EaseUntil. Human reaction is ~0.25 s.")]
         public float EasyDiveWindup = 0.4f;
 
+        [Header("Rookies: players whose best is under RookieBestBelow get a gentler opening")]
+        public int RookieBestBelow = 300;
+        [Tooltip("Rookies: the opening pack stands this far behind the coin (m), instead of StartBehind.")]
+        public Vector2 RookieStartBehind = new(7f, 9f);
+        [Tooltip("Rookies: no dives for this long (s), instead of NoDiveSeconds.")]
+        public float RookieNoDiveSeconds = 7.5f;
+        [Tooltip("Dive coach: slow motion and a \"Cut sideways!\" prompt on the dive crouch, until the player has " +
+                 "dodged this many dives (ever).")]
+        public int CoachUntilDodges = 3;
+        [Range(0.05f, 1f)] public float CoachSlowMotion = 0.3f;
+        [Tooltip("Longest a coaching slow-motion lasts (real seconds).")]
+        public float CoachMaxSeconds = 2.2f;
+        [Tooltip("Shortest gap between two coachings (game seconds).")]
+        public float CoachGap = 3f;
+
+        [Header("Domino pile-ups")]
+        [Tooltip("A chaser that trips takes down a running chaser right behind it: up to this far back (m)...")]
+        public float DominoReach = 2.4f;
+        [Tooltip("...and this far to either side (m).")]
+        public float DominoWidth = 0.85f;
+        [Tooltip("Delay before the one behind goes down (s, more for further back), so the cascade reads.")]
+        public float DominoDelay = 0.12f;
+
         [Header("Chaser count")]
         public int StartChasers = 6;
         [Tooltip("One extra chaser every this many metres.")]

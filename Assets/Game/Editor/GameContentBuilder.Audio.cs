@@ -35,6 +35,7 @@ namespace EndlessCrowd.EditorTools
                 ("Heartbeat", Heartbeat()),
                 ("Tick", Tick()),
                 ("Tally", Tally()),
+                ("Flutter", Flutter(rng)),
             };
             foreach (var (name, samples) in clips)
             {
@@ -52,7 +53,8 @@ namespace EndlessCrowd.EditorTools
                 importer.SaveAndReimport();
                 c.Sfx[name] = AssetDatabase.LoadAssetAtPath<AudioClip>(path);
             }
-            log.AppendLine($"Audio: {clips.Length} synthesised sound effects in {AudioDir}");
+            BuildMusic(c, rng);
+            log.AppendLine($"Audio: {clips.Length} synthesised sound effects and 3 music stems in {AudioDir}");
         }
 
         // ------------------------------------------------------------------ voices
@@ -215,6 +217,177 @@ namespace EndlessCrowd.EditorTools
                 s[i] = v;
             }
             return s;
+        }
+
+        /// <summary>Wing flaps: a few quick filtered-noise beats, slowing as the birds get away.</summary>
+        static float[] Flutter(System.Random rng)
+        {
+            var s = Buffer(0.55f);
+            float low = 0f, band = 0f;
+            float f = 2f * Mathf.Sin(Mathf.PI * 1400f / SampleRate);
+            for (int i = 0; i < s.Length; i++)
+            {
+                float t = i / (float)SampleRate;
+                float rate = Mathf.Lerp(17f, 11f, t / 0.55f);
+                float flap = Mathf.Pow(Mathf.Max(0f, Mathf.Sin(Tau * rate * t)), 6f);
+                float high = Noise(rng) - low - 0.6f * band;
+                band += f * high;
+                low += f * band;
+                s[i] = band * flap * Mathf.Exp(-t * 3.5f);
+            }
+            return s;
+        }
+
+        // ------------------------------------------------------------------ music
+
+        const float Bpm = 116f;
+        static readonly int[][] ChordTones = { new[] { 60, 64, 67 }, new[] { 57, 60, 64 }, new[] { 57, 60, 65 }, new[] { 55, 59, 62 } };
+        static readonly int[] ChordRoots = { 48, 45, 41, 43 }; // C, Am, F, G
+        // Lead melody for the boost layer: one note per eighth (-1 = rest, -2 = hold), two bars per chord.
+        static readonly int[][] Lead =
+        {
+            new[] { 76, -2, 79, -2, 81, 79, -2, 76, 74, -2, 72, -2, 74, -2, 76, -2 },
+            new[] { 72, -2, 76, -2, 79, 76, -2, 72, 71, -2, 69, -2, 71, -2, 72, -2 },
+            new[] { 69, -2, 72, -2, 77, 76, -2, 72, 74, -2, 72, -2, 69, -2, 72, -2 },
+            new[] { 71, -2, 74, -2, 79, 77, -2, 74, 76, -2, 74, -1, 79, -2, -2, -1 },
+        };
+
+        static float Hz(float midi) => 440f * Mathf.Pow(2f, (midi - 69f) / 12f);
+
+        /// <summary>
+        /// A bright, bouncy 8-bar loop (C - Am - F - G) in three stems that play together: base (pad, bass, marimba
+        /// arpeggio, shaker), danger (kick, snare, hats, driving bass) and boost (lead melody, sparkle arpeggio).
+        /// Notes that ring past the end wrap round to the start, so the loop is seamless. Placeholder music.
+        /// </summary>
+        static void BuildMusic(Content c, System.Random rng)
+        {
+            float beat = 60f / Bpm, bar = beat * 4f, eighth = beat * 0.5f;
+            int length = Mathf.RoundToInt(bar * 8f * SampleRate);
+            var main = new float[length];
+            var danger = new float[length];
+            var boost = new float[length];
+
+            for (int chord = 0; chord < 4; chord++)
+            {
+                float start = chord * 2f * bar;
+                int[] tones = ChordTones[chord];
+                float root = ChordRoots[chord];
+                foreach (int tone in tones) Pad(main, start, 2f * bar, Hz(tone), 0.05f);
+                for (int b = 0; b < 8; b++)
+                {
+                    float at = start + b * beat;
+                    if (b % 2 == 0) Pluck(main, at, Hz(root), 0.32f, 5f);
+                    if (b == 7) Pluck(main, at + eighth, Hz(root + 7), 0.18f, 8f);
+                    // Danger: four-on-the-floor kick, backbeat snare, driving eighth bass.
+                    Kick(danger, at, 0.55f);
+                    if (b % 2 == 1) Snare(danger, at, 0.32f, rng);
+                    Pluck(danger, at, Hz(root + 12), 0.14f, 14f);
+                    Pluck(danger, at + eighth, Hz(root + 12), 0.1f, 14f);
+                }
+                int[] arp = { 0, 1, 2, 3, 2, 1, 0, 1 };
+                for (int e = 0; e < 16; e++)
+                {
+                    float at = start + e * eighth;
+                    int step = arp[e % arp.Length];
+                    float note = step < 3 ? tones[step] + 12 : tones[0] + 24;
+                    Mallet(main, at, Hz(note), e % 4 == 0 ? 0.13f : 0.09f);
+                    if (e % 2 == 1) Hat(main, at, 0.035f, 0.05f, rng);
+                    Hat(danger, at, 0.04f, 0.07f, rng);
+                    Hat(danger, at + eighth * 0.5f, 0.025f, 0.045f, rng);
+                    // Boost: the arpeggio an octave up, brighter.
+                    Mallet(boost, at, Hz(note + 12), 0.05f);
+                }
+                int[] lead = Lead[chord];
+                for (int e = 0; e < lead.Length; e++)
+                {
+                    if (lead[e] < 0) continue;
+                    int hold = 1;
+                    while (e + hold < lead.Length && lead[e + hold] == -2) hold++;
+                    LeadNote(boost, start + e * eighth, hold * eighth, Hz(lead[e]), 0.12f);
+                }
+            }
+
+            // One gain for all stems, so their balance is kept and all three together don't clip.
+            float peak = 1e-4f;
+            for (int i = 0; i < length; i++) peak = Mathf.Max(peak, Mathf.Abs(main[i] + danger[i] + boost[i]));
+            float gain = 0.92f / peak;
+            WriteStem(c, "MusicBase", main, gain);
+            WriteStem(c, "MusicDanger", danger, gain);
+            WriteStem(c, "MusicBoost", boost, gain);
+        }
+
+        static void WriteStem(Content c, string name, float[] samples, float gain)
+        {
+            for (int i = 0; i < samples.Length; i++) samples[i] *= gain;
+            string path = $"{AudioDir}/{name}.wav";
+            WriteWav(Path.Combine(Directory.GetCurrentDirectory(), path), samples);
+            AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceUpdate);
+            var importer = (AudioImporter)AssetImporter.GetAtPath(path);
+            importer.forceToMono = true;
+            importer.loadInBackground = true;
+            var settings = importer.defaultSampleSettings;
+            settings.loadType = AudioClipLoadType.DecompressOnLoad; // sample-exact looping, tiny decode cost at load
+            settings.compressionFormat = AudioCompressionFormat.Vorbis;
+            settings.quality = 0.55f;
+            settings.preloadAudioData = true;
+            importer.defaultSampleSettings = settings;
+            importer.SaveAndReimport();
+            c.Sfx[name] = AssetDatabase.LoadAssetAtPath<AudioClip>(path);
+        }
+
+        static void AddAt(float[] buffer, float start, float seconds, Func<float, float> voice)
+        {
+            int from = Mathf.RoundToInt(start * SampleRate);
+            int count = Mathf.CeilToInt(seconds * SampleRate);
+            for (int i = 0; i < count; i++) buffer[(from + i) % buffer.Length] += voice(i / (float)SampleRate);
+        }
+
+        static void Pad(float[] b, float start, float seconds, float f, float gain) => AddAt(b, start, seconds + 0.6f, t =>
+        {
+            float env = Mathf.Clamp01(t / 0.35f) * Mathf.Clamp01((seconds + 0.6f - t) / 0.9f);
+            return (Triangle(f * t) + Triangle(f * 1.004f * t) * 0.8f) * env * gain;
+        });
+
+        static void Pluck(float[] b, float start, float f, float gain, float decay) => AddAt(b, start, 0.7f, t =>
+            (Mathf.Sin(Tau * f * t) + 0.5f * Mathf.Sin(Tau * 2f * f * t) + 0.25f * Mathf.Sin(Tau * 3f * f * t))
+            * Mathf.Exp(-t * decay) * Mathf.Clamp01(t * 300f) * gain);
+
+        static void Mallet(float[] b, float start, float f, float gain) => AddAt(b, start, 0.6f, t =>
+            (Mathf.Sin(Tau * f * t) + 0.3f * Mathf.Sin(Tau * 4f * f * t) * Mathf.Exp(-t * 30f))
+            * Mathf.Exp(-t * 9f) * Mathf.Clamp01(t * 600f) * gain);
+
+        static void LeadNote(float[] b, float start, float seconds, float f, float gain) => AddAt(b, start, seconds + 0.15f, t =>
+        {
+            float vib = 1f + 0.004f * Mathf.Sin(Tau * 5.5f * t) * Mathf.Clamp01((t - 0.15f) * 4f);
+            float x = f * vib * t;
+            float tone = Mathf.Sin(Tau * x) + Mathf.Sin(Tau * 3f * x) / 3f * 0.6f + Mathf.Sin(Tau * 5f * x) / 5f * 0.3f;
+            float env = Mathf.Clamp01(t * 120f) * (0.65f + 0.35f * Mathf.Exp(-t * 6f)) * Mathf.Clamp01((seconds + 0.15f - t) / 0.15f);
+            return tone * env * gain;
+        });
+
+        static void Kick(float[] b, float start, float gain)
+        {
+            float phase = 0f;
+            AddAt(b, start, 0.3f, t =>
+            {
+                phase += Mathf.Lerp(130f, 48f, Mathf.Clamp01(t / 0.1f)) / SampleRate;
+                return (Mathf.Sin(Tau * phase) * Mathf.Exp(-t * 14f) + (t < 0.004f ? 0.4f : 0f)) * gain;
+            });
+        }
+
+        static void Snare(float[] b, float start, float gain, System.Random rng) => AddAt(b, start, 0.22f, t =>
+            (Noise(rng) * Mathf.Exp(-t * 20f) * 0.8f + Mathf.Sin(Tau * 190f * t) * Mathf.Exp(-t * 30f) * 0.5f) * gain);
+
+        static void Hat(float[] b, float start, float seconds, float gain, System.Random rng)
+        {
+            float previous = 0f;
+            AddAt(b, start, seconds, t =>
+            {
+                float n = Noise(rng);
+                float high = n - previous;
+                previous = n;
+                return high * Mathf.Exp(-t * 90f) * gain;
+            });
         }
 
         // ------------------------------------------------------------------ helpers

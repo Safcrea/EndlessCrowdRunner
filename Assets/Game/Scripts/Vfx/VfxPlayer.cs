@@ -12,6 +12,9 @@ namespace EndlessCrowd
         [SerializeField] ParticleSystem dust;
         [SerializeField] ParticleSystem petals;
         [SerializeField] ParticleSystem sparkles;
+        [Tooltip("Flapping bird meshes, flushed out of bushes.")]
+        [SerializeField] ParticleSystem birds;
+        [SerializeField] Color birdColor = new(0.27f, 0.29f, 0.38f);
         [SerializeField] Color sparkleColor = new(1f, 0.85f, 0.35f);
         [SerializeField] Color dustColor = new(0.953f, 0.890f, 0.765f);
         [SerializeField] Color petalColor = new(0.969f, 0.631f, 0.710f);
@@ -26,6 +29,7 @@ namespace EndlessCrowd
             events.CelebrationRequested += Petals;
             events.SparkleRequested += Sparkle;
             events.PowerupCollected += PowerupBurst;
+            events.BirdsFlushed += Birds;
         }
 
         void OnDestroy()
@@ -35,6 +39,23 @@ namespace EndlessCrowd
             events.CelebrationRequested -= Petals;
             events.SparkleRequested -= Sparkle;
             events.PowerupCollected -= PowerupBurst;
+            events.BirdsFlushed -= Birds;
+        }
+
+        /// <summary>A few birds burst up out of a bush, away from the coin and on ahead of it, with some leaves.</summary>
+        void Birds(Vector3 position, Vector3 away)
+        {
+            var p = new ParticleSystem.EmitParams { startColor = birdColor };
+            int count = Random.Range(3, 6);
+            for (int i = 0; i < count; i++)
+            {
+                p.position = position + new Vector3(Random.Range(-0.4f, 0.4f), Random.Range(0f, 0.3f), Random.Range(-0.3f, 0.3f));
+                p.velocity = away * Random.Range(3f, 6f) + new Vector3(Random.Range(-1f, 1f), Random.Range(4f, 6.5f), Random.Range(10f, 14f));
+                p.startSize = Random.Range(1f, 1.3f);
+                p.startLifetime = Random.Range(2.2f, 2.8f);
+                birds.Emit(p, 1);
+            }
+            Puff(position, new Color(0.44f, 0.64f, 0.35f), 5);
         }
 
         /// <summary>A ring of petals in the power-up's colours plus a fountain of glints.</summary>

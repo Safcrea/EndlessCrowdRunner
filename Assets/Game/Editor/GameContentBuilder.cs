@@ -47,7 +47,7 @@ namespace EndlessCrowd.EditorTools
             public Material OrchardGround, OrchardTransition;
             public Material Skin, Pants, Shoe, MountainNear, MountainMid, MountainFar, Cloud;
             public Material[] Shirts, Caps, Hair;
-            public Mesh Cube, Puff, Petal, Strip, Post, Flag, HayCollider, Beam, AuraRing;
+            public Mesh Cube, Puff, Petal, Strip, Post, Flag, HayCollider, Beam, AuraRing, Bird;
             public Material BeaconBoost, BeaconMagnet, AuraMagnet, SpeedLines, CoinFlash, CoinOutline;
             public ChaseTuning Tuning;
             public MetaTuning Meta;
@@ -56,7 +56,7 @@ namespace EndlessCrowd.EditorTools
             public TerrainHeightField Terrain;
             public VolumeProfile PostFx;
             public LightingSettings Lighting;
-            public Sprite Circle, Ring, Fade;
+            public Sprite Circle, Ring, Fade, Star, Arrow;
             public RollingCoin CoinPrefab;
             public Runner ChaserPrefab;
             public readonly List<(Obstacle Prefab, int Prewarm)> Obstacles = new();
@@ -453,6 +453,19 @@ namespace EndlessCrowd.EditorTools
             petal.Crystal(0, Vector3.zero, new Vector3(1f, 0.25f, 0.6f));
             c.Petal = SaveMesh(petal.Build("Petal"));
 
+            // A bird in flight: two wings in a shallow V and a slim body, facing +Z, both sides drawn.
+            var bird = new MeshBuilder();
+            foreach (float side in new[] { -1f, 1f })
+            {
+                var root0 = new Vector3(0f, 0f, 0.16f);
+                var root1 = new Vector3(0f, 0f, -0.12f);
+                var wingTip = new Vector3(side * 0.62f, 0.26f, -0.1f);
+                bird.Tri(0, root0, root1, wingTip, Vector3.up);
+                bird.Tri(0, root0, root1, wingTip, Vector3.down);
+            }
+            bird.Box(0, new Vector3(0f, -0.02f, 0.02f), new Vector3(0.09f, 0.08f, 0.42f), Quaternion.identity);
+            c.Bird = SaveMesh(bird.Build("Bird"));
+
             var strip = new MeshBuilder();
             strip.Box(0, Vector3.zero, new Vector3(1f, 0.04f, 0.32f), Quaternion.identity);
             c.Strip = SaveMesh(strip.Build("BestLine"));
@@ -761,6 +774,37 @@ namespace EndlessCrowd.EditorTools
             c.Ring = UiSprite("ui_ring", size, size, (x, y) => CircleAlpha(x, y, size, true), Vector4.zero, new Vector2(0.5f, 0.5f));
             // Opaque at the bottom, fading to clear at the top (eased), for the danger glow.
             c.Fade = UiSprite("ui_bottom_fade", 4, size, (x, y) => Mathf.Pow(1f - y / (size - 1f), 2.2f), Vector4.zero, new Vector2(0.5f, 0f));
+            // Five-pointed star (dizzy stars) and a right-pointing arrowhead (dive coach), antialiased by supersampling.
+            var star = new Vector2[10];
+            for (int i = 0; i < 10; i++)
+            {
+                float a = Mathf.PI * 0.5f + i * Mathf.PI / 5f;
+                float r = (i % 2 == 0 ? 0.48f : 0.21f) * size;
+                star[i] = new Vector2(size * 0.5f + Mathf.Cos(a) * r, size * 0.5f + Mathf.Sin(a) * r);
+            }
+            c.Star = UiSprite("ui_star", size, size, (x, y) => PolygonAlpha(star, x, y), Vector4.zero, new Vector2(0.5f, 0.5f));
+            var arrow = new[] { new Vector2(size * 0.12f, size * 0.06f), new Vector2(size * 0.94f, size * 0.5f), new Vector2(size * 0.12f, size * 0.94f),
+                new Vector2(size * 0.34f, size * 0.5f) };
+            c.Arrow = UiSprite("ui_arrow", size, size, (x, y) => PolygonAlpha(arrow, x, y), Vector4.zero, new Vector2(0.5f, 0.5f));
+        }
+
+        /// <summary>Coverage of a pixel by a polygon (any winding, may be concave), 4x4 supersampled.</summary>
+        static float PolygonAlpha(Vector2[] polygon, int x, int y)
+        {
+            int inside = 0;
+            for (int sy = 0; sy < 4; sy++)
+                for (int sx = 0; sx < 4; sx++)
+                {
+                    var p = new Vector2(x + (sx + 0.5f) / 4f, y + (sy + 0.5f) / 4f);
+                    bool hit = false;
+                    for (int i = 0, j = polygon.Length - 1; i < polygon.Length; j = i++)
+                    {
+                        Vector2 a = polygon[i], b = polygon[j];
+                        if ((a.y > p.y) != (b.y > p.y) && p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x) hit = !hit;
+                    }
+                    if (hit) inside++;
+                }
+            return inside / 16f;
         }
 
         static float CircleAlpha(int x, int y, int size, bool ring)

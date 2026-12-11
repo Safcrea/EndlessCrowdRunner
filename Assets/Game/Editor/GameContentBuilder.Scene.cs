@@ -106,9 +106,14 @@ namespace EndlessCrowd.EditorTools
             Wire(pack, ("tuning", c.Tuning), ("events", c.Events), ("coin", coin), ("lookup", lookup),
                 ("runners", runners), ("brains", brains), ("appearances", looks));
 
+            // Bushes that bend and flush birds; the spawner registers each bush it places.
+            var bushLife = Node("BushLife", track.transform).AddComponent<BushLife>();
+            Wire(bushLife, ("events", c.Events), ("coin", coin), ("pack", pack));
+            Wire(spawner, ("bushLife", bushLife));
+
             var bestMarker = BuildBestMarker(c);
             BuildVfx(c);
-            var hud = BuildHud(c, input, progression, ads, cameraRig.GetComponent<Camera>());
+            var hud = BuildHud(c, input, progression, ads, cameraRig.GetComponent<Camera>(), pack, run, coin);
             BuildAudioPlayer(c, progression, input);
 
             Wire(input, ("coin", coin), ("pauseButton", hud.Menu), ("buttons", hud.Buttons));
@@ -162,7 +167,23 @@ namespace EndlessCrowd.EditorTools
                 ("voices", voices), ("coin", c.Sfx["Coin"]), ("powerup", c.Sfx["Powerup"]), ("trip", c.Sfx["Trip"]),
                 ("diveWarning", c.Sfx["DiveWarning"]), ("dodge", c.Sfx["Dodge"]), ("milestone", c.Sfx["Milestone"]),
                 ("caught", c.Sfx["Caught"]), ("revive", c.Sfx["Revive"]), ("button", c.Sfx["Button"]),
-                ("heartbeat", c.Sfx["Heartbeat"]), ("tick", c.Sfx["Tick"]), ("tally", c.Sfx["Tally"]));
+                ("heartbeat", c.Sfx["Heartbeat"]), ("tick", c.Sfx["Tick"]), ("tally", c.Sfx["Tally"]), ("flutter", c.Sfx["Flutter"]));
+
+            // Music: three stems of one loop, locked together; only their volumes change.
+            AudioSource Stem(string name)
+            {
+                var source = Node(name, root.transform).AddComponent<AudioSource>();
+                source.playOnAwake = false;
+                source.loop = true;
+                source.spatialBlend = 0f;
+                source.dopplerLevel = 0f;
+                source.priority = 0; // never stolen by effects
+                source.volume = 0f;
+                source.clip = c.Sfx[name];
+                return source;
+            }
+            Wire(root.AddComponent<MusicPlayer>(), ("events", c.Events), ("baseLayer", Stem("MusicBase")),
+                ("dangerLayer", Stem("MusicDanger")), ("boostLayer", Stem("MusicBoost")));
         }
 
         // ------------------------------------------------------------------ look
@@ -347,9 +368,37 @@ namespace EndlessCrowd.EditorTools
             var dust = ParticleBurst("Dust", root.transform, c.Puff, c.DustParticles, 64, 0f);
             var petals = ParticleBurst("Petals", root.transform, c.Petal, c.PetalParticles, 96, 9f / 9.81f);
             var sparkles = ParticleBurst("Sparkles", root.transform, c.Petal, c.PetalParticles, 64, 0.4f);
-            Wire(root.AddComponent<VfxPlayer>(), ("events", c.Events), ("dust", dust), ("petals", petals), ("sparkles", sparkles),
+            var birds = BirdFlock(c, root.transform);
+            Wire(root.AddComponent<VfxPlayer>(), ("events", c.Events), ("dust", dust), ("petals", petals), ("sparkles", sparkles), ("birds", birds),
                 ("sparkleColor", Palette.Hex("FFD966")),
                 ("dustColor", Palette.Dust), ("petalColor", Palette.Petal), ("petalAltColor", Palette.PetalPeach));
+        }
+
+        /// <summary>
+        /// Birds: bird meshes that face their flight direction, flap (the wings' height squashes fast and back) and
+        /// climb away. Emitted on request only.
+        /// </summary>
+        static ParticleSystem BirdFlock(Content c, Transform parent)
+        {
+            var ps = ParticleBurst("Birds", parent, c.Bird, c.PetalParticles, 24, -0.12f);
+            var main = ps.main;
+            main.startRotation3D = false;
+            var drag = ps.limitVelocityOverLifetime;
+            drag.enabled = false;
+            var spin = ps.rotationOverLifetime;
+            spin.enabled = false;
+            var flap = new AnimationCurve();
+            for (int i = 0; i <= 28; i++) flap.AddKey(i / 28f, i % 2 == 0 ? 1f : 0.15f);
+            var fadeOut = new AnimationCurve(new Keyframe(0f, 0.6f), new Keyframe(0.1f, 1f), new Keyframe(0.85f, 1f), new Keyframe(1f, 0f));
+            var size = ps.sizeOverLifetime;
+            size.enabled = true;
+            size.separateAxes = true;
+            size.x = new ParticleSystem.MinMaxCurve(1f, fadeOut);
+            size.y = new ParticleSystem.MinMaxCurve(1f, flap);
+            size.z = new ParticleSystem.MinMaxCurve(1f, fadeOut);
+            var renderer = ps.GetComponent<ParticleSystemRenderer>();
+            renderer.alignment = ParticleSystemRenderSpace.Velocity;
+            return ps;
         }
 
         /// <summary>A mesh particle system that only emits on request (no emission module, no shape).</summary>
@@ -422,7 +471,8 @@ namespace EndlessCrowd.EditorTools
         /// change only rebuilds that canvas. No GraphicRaycaster and no EventSystem: nothing is raycast.
         /// Returns the menu (pause) button rect and the tappable menu buttons for the input driver.
         /// </summary>
-        static HudParts BuildHud(Content c, PlayerInputDriver input, Progression progression, RewardedAds ads, Camera worldCamera)
+        static HudParts BuildHud(Content c, PlayerInputDriver input, Progression progression, RewardedAds ads, Camera worldCamera,
+            ChaserPack pack, RunController run, RollingCoin coin)
         {
             var buttons = new System.Collections.Generic.List<ScreenButton>();
             hudFont = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
@@ -445,6 +495,8 @@ namespace EndlessCrowd.EditorTools
             glow.enabled = false;
             Wire(glowCanvas.gameObject.AddComponent<DangerGlowView>(), ("events", c.Events), ("tuning", c.Tuning), ("glow", glow),
                 ("warm", Palette.Hex("FF7A3D")), ("hot", Palette.Hex("E8263A")));
+
+            BuildChaserReactions(c, root, worldCamera, pack);
 
             var safe = Rect("Safe", root, Vector2.zero, Vector2.one, Half, Vector2.zero, Vector2.zero);
             Wire(safe.gameObject.AddComponent<SafeAreaFitter>(), ("target", safe));
@@ -545,6 +597,8 @@ namespace EndlessCrowd.EditorTools
             Wire(bannerCanvas.gameObject.AddComponent<PowerupBannerView>(), ("events", c.Events), ("flash", flashImage),
                 ("banner", banner), ("bannerGroup", bannerGroup), ("title", bannerTitle), ("subtitle", bannerSub));
 
+            BuildDiveCoach(c, root, progression, run, coin);
+
             // Pause.
             var shade = new Color(Palette.HudText.r, Palette.HudText.g, Palette.HudText.b, 0.55f);
             var pause = Rect("Pause", root, Vector2.zero, Vector2.one, Half, Vector2.zero, Vector2.zero).gameObject;
@@ -590,6 +644,67 @@ namespace EndlessCrowd.EditorTools
             BuildShop(c, root, progression, buttons);
             var (revive, decline) = BuildReviveOffer(c, root, ads, buttons);
             return new HudParts { Menu = menu, Buttons = buttons.ToArray(), Revive = revive, Decline = decline };
+        }
+
+        /// <summary>Per chaser slot: a "!" alert, a grawlix bubble and three dizzy stars, on one screen-space canvas.</summary>
+        static void BuildChaserReactions(Content c, RectTransform root, Camera worldCamera, ChaserPack pack)
+        {
+            var canvas = SubCanvas("ChaserReactionsCanvas", root);
+            var alerts = new RectTransform[ChaserSlots];
+            var curses = new RectTransform[ChaserSlots];
+            var curseTexts = new Text[ChaserSlots];
+            var stars = new RectTransform[ChaserSlots];
+            var dark = new Color(0.25f, 0.12f, 0.08f, 0.85f);
+            for (int i = 0; i < ChaserSlots; i++)
+            {
+                alerts[i] = Rect($"Alert_{i}", canvas, Half, Half, new Vector2(0.5f, 0f), Vector2.zero, new Vector2(78f, 78f));
+                Img(alerts[i], c.Circle, Palette.HudAccent);
+                var mark = Txt(Rect("Mark", alerts[i], Vector2.zero, Vector2.one, Half, new Vector2(0f, 2f), Vector2.zero), "!", 60, Color.white);
+                var markOutline = mark.gameObject.AddComponent<Outline>();
+                markOutline.effectColor = dark;
+                markOutline.effectDistance = new Vector2(2f, -2f);
+
+                curses[i] = Rect($"Curse_{i}", canvas, Half, Half, new Vector2(0.5f, 0f), Vector2.zero, new Vector2(170f, 80f));
+                Img(curses[i], c.Circle, Color.white).type = Image.Type.Sliced;
+                curseTexts[i] = Txt(Rect("Text", curses[i], Vector2.zero, Vector2.one, Half, Vector2.zero, Vector2.zero), "#@!", 48,
+                    Palette.Hex("E8463C"));
+
+                stars[i] = Rect($"Stars_{i}", canvas, Half, Half, Half, Vector2.zero, new Vector2(120f, 40f));
+                for (int k = 0; k < 3; k++)
+                    Img(Rect($"Star_{k}", stars[i], Half, Half, Half, Vector2.zero, new Vector2(42f, 42f)), c.Star, Palette.Hex("FFD54A"));
+
+                alerts[i].gameObject.SetActive(false);
+                curses[i].gameObject.SetActive(false);
+                stars[i].gameObject.SetActive(false);
+            }
+            Wire(canvas.gameObject.AddComponent<ChaserReactionsView>(), ("events", c.Events), ("pack", pack), ("worldCamera", worldCamera),
+                ("canvasRect", canvas), ("alerts", alerts), ("curses", curses), ("curseTexts", curseTexts), ("stars", stars));
+        }
+
+        /// <summary>"Cut sideways!" with an arrow, shown in slow motion on the first dive crouches a new player sees.</summary>
+        static void BuildDiveCoach(Content c, RectTransform root, Progression progression, RunController run, RollingCoin coin)
+        {
+            var canvas = SubCanvas("DiveCoachCanvas", root);
+            var anchor = new Vector2(0.5f, 0.38f);
+            var prompt = Rect("Prompt", canvas, anchor, anchor, Half, Vector2.zero, new Vector2(1000f, 220f));
+            var group = prompt.gameObject.AddComponent<CanvasGroup>();
+            group.interactable = group.blocksRaycasts = false;
+            var label = Txt(Rect("Label", prompt, Half, Half, Half, new Vector2(0f, 20f), new Vector2(900f, 120f)), "CUT SIDEWAYS!", 92,
+                Palette.HudAccent);
+            var outline = label.gameObject.AddComponent<Outline>();
+            outline.effectColor = new Color(0.25f, 0.12f, 0.08f, 0.85f);
+            outline.effectDistance = new Vector2(5f, -5f);
+            var sub = Txt(Rect("Sub", prompt, Half, Half, Half, new Vector2(0f, -62f), new Vector2(900f, 60f)), "before they dive", 46, Color.white);
+            var subShadow = sub.gameObject.AddComponent<Shadow>();
+            subShadow.effectColor = new Color(0.1f, 0.15f, 0.2f, 0.7f);
+            subShadow.effectDistance = new Vector2(3f, -3f);
+            var left = Rect("ArrowLeft", prompt, Half, Half, Half, new Vector2(-250f, -160f), new Vector2(130f, 130f));
+            Img(left, c.Arrow, Color.white);
+            left.localScale = new Vector3(-1f, 1f, 1f);
+            var right = Rect("ArrowRight", prompt, Half, Half, Half, new Vector2(250f, -160f), new Vector2(130f, 130f));
+            Img(right, c.Arrow, Color.white);
+            Wire(canvas.gameObject.AddComponent<DiveCoach>(), ("tuning", c.Tuning), ("events", c.Events), ("progression", progression),
+                ("run", run), ("coin", coin), ("prompt", group), ("arrowLeft", left), ("arrowRight", right));
         }
 
         struct HudParts

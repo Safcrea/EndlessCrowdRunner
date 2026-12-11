@@ -32,7 +32,7 @@ namespace EndlessCrowd
         [SerializeField] int fixedSeed;
 
         readonly BestScoreStore bestStore = new();
-        float startZ, distance, activeTime, stateTimer, hitStop, hitStopLength, hitStopScale;
+        float startZ, distance, activeTime, stateTimer, hitStop, hitStopLength, hitStopScale, hold = 1f;
         int shownMeters, bestAtStart;
         bool revived;
 
@@ -67,6 +67,7 @@ namespace EndlessCrowd
         {
             SetTimeScale(1f);
             hitStop = 0f;
+            hold = 1f;
             SetPaused(false);
             int seed = fixedSeed != 0 ? fixedSeed : Random.Range(1, 99999);
             distance = activeTime = stateTimer = startZ = 0f;
@@ -78,7 +79,7 @@ namespace EndlessCrowd
             collectibles.ResetRun();
             coin.ResetRun(0f);
             track.ResetRun(seed);
-            pack.ResetRun(seed);
+            pack.ResetRun(seed, bestAtStart < tuning.RookieBestBelow);
             pressure.ResetRun();
             feedback.ResetRun(bestAtStart);
             bestMarker.Hide();
@@ -114,7 +115,12 @@ namespace EndlessCrowd
                 // Ease out of the hit-stop on real time.
                 hitStop -= Time.unscaledDeltaTime;
                 float k = Mathf.Clamp01(1f - hitStop / Mathf.Max(0.01f, hitStopLength));
-                SetTimeScale(hitStop > 0f ? Mathf.Lerp(hitStopScale, 1f, k * k * k) : 1f);
+                SetTimeScale(hitStop > 0f ? Mathf.Lerp(hitStopScale, hold, k * k * k) : hold);
+            }
+            else if (State == GameState.Running && Time.timeScale != hold)
+            {
+                // Held slow motion (the dive coach) eases in and out quickly on real time.
+                SetTimeScale(Mathf.MoveTowards(Time.timeScale, hold, Time.unscaledDeltaTime * 5f));
             }
             if (State == GameState.Running) return;
             // The offer's countdown waits while the ad plays.
@@ -160,6 +166,14 @@ namespace EndlessCrowd
             if (chain >= meta.TripChainSlowMoFrom) HitStop(meta.TripChainHitStop, meta.TripChainHitStopScale);
         }
 
+        /// <summary>Holds the run in slow motion until <see cref="ReleaseSlowMotion"/> (the dive coach).</summary>
+        public void HoldSlowMotion(float scale)
+        {
+            if (State == GameState.Running && !Paused) hold = Mathf.Clamp(scale, 0.05f, 1f);
+        }
+
+        public void ReleaseSlowMotion() => hold = 1f;
+
         void HitStop(float seconds, float scale)
         {
             if (State != GameState.Running || Paused || seconds <= 0f) return;
@@ -171,6 +185,7 @@ namespace EndlessCrowd
         void BeginCatch(Vector3 coinPosition)
         {
             hitStop = 0f;
+            hold = 1f;
             stateTimer = 0f;
             input.SteeringEnabled = false;
             coin.Paused = true;

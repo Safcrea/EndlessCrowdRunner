@@ -52,6 +52,8 @@ namespace EndlessCrowd
         public bool Grounded => State != RunnerState.Tumbling;
         public bool Recovering => recoverTimer > 0f || slowTimer > 0f || graceTimer > 0f;
         public bool TumbleCausedByPlayer { get; private set; }
+        /// <summary>Just got back up: can't be knocked down again yet.</summary>
+        public bool JustGotUp => graceTimer > 0f;
 
         internal void ConfigureMotion(float accelerate, float brake, float turn, float lateral,
             float tumbleTime, float recoveryTime, float secondarySpeed, float bushDeceleration)

@@ -78,6 +78,8 @@ namespace EndlessCrowd
         public event Action Revived;
         /// <summary>The result card counted one step of the run's coins: progress 0..1, and true on the final step.</summary>
         public event Action<float, bool> CoinTallied;
+        /// <summary>Birds burst out of a bush the coin is passing: where, and the sideways direction away from the coin.</summary>
+        public event Action<Vector3, Vector3> BirdsFlushed;
 
         public void RaiseStateChanged(GameState state) => StateChanged?.Invoke(state);
         public void RaisePauseChanged(bool paused) => PauseChanged?.Invoke(paused);
@@ -99,5 +101,6 @@ namespace EndlessCrowd
         public void RaiseDiveWarned(Vector3 position) => DiveWarned?.Invoke(position);
         public void RaiseRevived() => Revived?.Invoke();
         public void RaiseCoinTallied(float progress, bool done) => CoinTallied?.Invoke(progress, done);
+        public void RaiseBirdsFlushed(Vector3 position, Vector3 away) => BirdsFlushed?.Invoke(position, away);
     }
 }
